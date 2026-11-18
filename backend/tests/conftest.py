@@ -30,6 +30,7 @@ ALL_PERMISSIONS = [
     'gestion.mayor.read', 'gestion.mayor.manage',
     'gestion.institutional.read', 'gestion.institutional.manage',
     'gestion.authorities.read', 'gestion.authorities.manage',
+    'gestion.organizational_units.read', 'gestion.organizational_units.manage',
     'gestion.gaceta.read', 'gestion.gaceta.manage', 'gestion.gaceta.publish',
     'gestion.media.read', 'gestion.media.upload', 'gestion.media.manage',
     'gestion.users.read', 'gestion.users.manage',
@@ -39,6 +40,7 @@ ALL_PERMISSIONS = [
 EDITOR_PERMISSIONS = [
     'gestion.settings.read', 'gestion.mayor.read', 'gestion.institutional.read',
     'gestion.authorities.read', 'gestion.authorities.manage',
+    'gestion.organizational_units.read', 'gestion.organizational_units.manage',
     'gestion.gaceta.read', 'gestion.gaceta.manage', 'gestion.gaceta.publish',
     'gestion.media.read', 'gestion.media.upload',
 ]
