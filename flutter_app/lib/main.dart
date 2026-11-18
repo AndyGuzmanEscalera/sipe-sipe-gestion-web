@@ -381,6 +381,7 @@ class _SettingsPageState extends AdminPageState<SettingsPage> {
                         child: AppTextField(
                             controller: fields[key]!,
                             label: _label(key),
+                            helperText: _helper(key),
                             validators: _validators(key))))
                     .toList()),
             const SizedBox(height: 24),
@@ -447,17 +448,36 @@ class _SettingsPageState extends AdminPageState<SettingsPage> {
         'shortName' => 'Nombre corto',
         'motto' => 'Lema',
         'locationLine' => 'Ubicación',
-        'email' => 'Correo',
-        'supportEmail' => 'Correo de soporte',
+        'email' => 'Correo institucional',
+        'supportEmail' => 'Correo de soporte interno',
         'phone' => 'Teléfono',
         'address' => 'Dirección',
-        'hours' => 'Horario',
+        'hours' => 'Horario de atención',
         'copyright' => 'Copyright',
         'edition' => 'Edición',
         'facebook' => 'Facebook',
         'instagram' => 'Instagram',
         'youtube' => 'YouTube',
         _ => key,
+      };
+
+  /// Ayuda al operador: indica el uso del dato y si se publica.
+  String? _helper(String key) => switch (key) {
+        'name' => 'Se muestra en el encabezado y en el pie del sitio.',
+        'shortName' => 'Versión abreviada del nombre institucional.',
+        'motto' => 'Eslogan institucional.',
+        'locationLine' => 'Ciudad o departamento del municipio.',
+        'email' => 'Correo de contacto publicado en el sitio.',
+        'supportEmail' => 'Uso interno. No se publica en el sitio web.',
+        'phone' => 'Teléfono de la oficina central.',
+        'address' => 'Dirección de la oficina central.',
+        'hours' => 'Horario de atención al ciudadano.',
+        'copyright' => 'Texto legal del pie de página.',
+        'edition' => 'Edición vigente del portal.',
+        'facebook' => 'Enlace público (https://…).',
+        'instagram' => 'Enlace público (https://…).',
+        'youtube' => 'Enlace público (https://…).',
+        _ => null,
       };
 }
 
@@ -604,6 +624,8 @@ class InstitutionalPage extends StatefulWidget {
 class _InstitutionalPageState extends AdminPageState<InstitutionalPage> {
   final formKey = GlobalKey<FormState>();
   final mission = ControllerFieldPro(), vision = ControllerFieldPro();
+  List<dynamic> units = [];
+  String? unitsError;
   @override
   void initState() {
     super.initState();
@@ -619,45 +641,81 @@ class _InstitutionalPageState extends AdminPageState<InstitutionalPage> {
 
   Future<void> _load() async {
     final result = await repository.institutional();
+    if (!mounted) return;
     if (result.isSuccess) {
       mission.setValue(result.value!['mission'] ?? '');
       vision.setValue(result.value!['vision'] ?? '');
     } else {
       error = result.failure?.message;
     }
+    await _loadUnits();
     if (mounted) setState(() => loading = false);
   }
 
+  Future<void> _loadUnits() async {
+    final session = context.read<SessionCubit>().state!;
+    if (!hasPermission(session, 'gestion.organizational_units.read')) return;
+    final result = await repository.organizationalUnits();
+    if (!mounted) return;
+    setState(() {
+      if (result.isSuccess) units = result.value!;
+      unitsError = result.failure?.message;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => loading
-      ? busyOrError()
-      : Form(
-          key: formKey,
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppTextField(
-                        controller: mission,
-                        label: 'Misión',
-                        minLines: 5,
-                        maxLines: 10,
-                        maxLength: 2000),
-                    AppTextField(
-                        controller: vision,
-                        label: 'Visión',
-                        minLines: 5,
-                        maxLines: 10,
-                        maxLength: 2000),
-                    const SizedBox(height: 8),
-                    Align(
-                        alignment: Alignment.centerLeft,
-                        child: FilledButton(
-                            onPressed: () => _save(),
-                            child: const Text('Guardar información')))
-                  ])),
-        );
+  Widget build(BuildContext context) {
+    final session = context.watch<SessionCubit>().state!;
+    final canReadUnits =
+        hasPermission(session, 'gestion.organizational_units.read');
+    final canManageUnits =
+        hasPermission(session, 'gestion.organizational_units.manage');
+    return loading
+        ? busyOrError()
+        : Form(
+            key: formKey,
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppTextField(
+                          controller: mission,
+                          label: 'Misión',
+                          minLines: 5,
+                          maxLines: 10,
+                          maxLength: 2000),
+                      AppTextField(
+                          controller: vision,
+                          label: 'Visión',
+                          minLines: 5,
+                          maxLines: 10,
+                          maxLength: 2000),
+                      const SizedBox(height: 8),
+                      Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilledButton(
+                              onPressed: () => _save(),
+                              child: const Text('Guardar información'))),
+                      if (canReadUnits) ...[
+                        const SizedBox(height: 32),
+                        if (unitsError != null)
+                          Text(
+                              'No se pudieron consultar las unidades: ${unitsError!}')
+                        else
+                          _OrganizationalUnitsSection(
+                            units: units,
+                            onCreate:
+                                canManageUnits ? () => _unitDialog() : null,
+                            onEdit: canManageUnits
+                                ? (unit) => _unitDialog(existing: unit)
+                                : null,
+                            onToggle: canManageUnits ? _toggleUnit : null,
+                          ),
+                      ],
+                    ])),
+          );
+  }
 
   Future<void> _save() async {
     if (!formKey.currentState!.validate()) {
@@ -674,10 +732,180 @@ class _InstitutionalPageState extends AdminPageState<InstitutionalPage> {
     }
   }
 
+  Future<void> _toggleUnit(Map unit) async {
+    final active = unit['is_active'] == true;
+    final result = await repository.toggleOrganizationalUnit(
+        unit['id'] as String, active ? 'deactivate' : 'activate');
+    if (!mounted) return;
+    if (result.isSuccess) {
+      await _loadUnits();
+    } else {
+      _showMessage(result.failure!.message);
+    }
+  }
+
+  Future<void> _unitDialog({Map? existing}) async {
+    final name = ControllerFieldPro();
+    final description = ControllerFieldPro();
+    final order = ControllerFieldPro();
+    name.setValue(existing?['name'] as String? ?? '');
+    description.setValue(existing?['description'] as String? ?? '');
+    order.setValue('${existing?['display_order'] ?? units.length}');
+    final formKey = GlobalKey<FormState>();
+
+    await showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+                title: Text(existing == null
+                    ? 'Nueva unidad organizacional'
+                    : 'Editar unidad organizacional'),
+                content: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppTextField(
+                            controller: name,
+                            label: 'Nombre',
+                            maxLength: 200,
+                            validators: [
+                              RequiredValid(
+                                  error: 'Indique el nombre de la unidad.'),
+                            ]),
+                        AppTextField(
+                            controller: description,
+                            label: 'Descripción',
+                            minLines: 2,
+                            maxLines: 5),
+                        AppTextField(
+                            controller: order,
+                            label: 'Orden de visualización',
+                            validators: [
+                              RequiredValid(error: 'Indique el orden.'),
+                            ]),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancelar')),
+                  FilledButton(
+                      onPressed: () async {
+                        if (!formKey.currentState!.validate()) return;
+                        final displayOrder =
+                            int.tryParse(order.getValue().trim());
+                        if (displayOrder == null ||
+                            displayOrder < 0 ||
+                            displayOrder > 2147483647) {
+                          _showMessage(
+                              'Indique un orden de visualización válido.');
+                          return;
+                        }
+                        final result = await repository.saveOrganizationalUnit(
+                            id: existing?['id'] as String?,
+                            name: name.getValue(),
+                            description: description.getValue().isEmpty
+                                ? null
+                                : description.getValue(),
+                            displayOrder: displayOrder,
+                            active: existing?['is_active'] != false);
+                        if (result.isSuccess && mounted) {
+                          Navigator.pop(context);
+                          await _loadUnits();
+                        } else if (mounted) {
+                          _showMessage(result.failure?.message ??
+                              'No se pudo guardar la unidad.');
+                        }
+                      },
+                      child: const Text('Guardar'))
+                ]));
+    name.dispose();
+    description.dispose();
+    order.dispose();
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+/// Unidades organizacionales: se administran dentro de la página
+/// Institucional porque forman parte de la estructura institucional.
+class _OrganizationalUnitsSection extends StatelessWidget {
+  const _OrganizationalUnitsSection({
+    required this.units,
+    required this.onCreate,
+    required this.onEdit,
+    required this.onToggle,
+  });
+
+  final List<dynamic> units;
+  final VoidCallback? onCreate;
+  final ValueChanged<Map>? onEdit;
+  final ValueChanged<Map>? onToggle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('Unidades organizacionales',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(
+                      'Se muestran en la sección Estructura del sitio web. Sólo las unidades activas son públicas.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                ])),
+            if (onCreate != null)
+              FilledButton.icon(
+                  onPressed: onCreate,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nueva unidad')),
+          ]),
+          const SizedBox(height: 12),
+          if (units.isEmpty)
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text('No hay unidades organizacionales registradas.'))
+          else
+            ...units.map((dynamic item) {
+              final unit = item as Map;
+              final active = unit['is_active'] == true;
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(unit['name'] as String? ?? ''),
+                subtitle: Text(
+                    '${unit['description'] ?? 'Sin descripción'} · Orden ${unit['display_order'] ?? 0}'),
+                trailing: Wrap(
+                  spacing: 8,
+                  children: [
+                    Text(active ? 'Activa' : 'Inactiva'),
+                    if (onEdit != null)
+                      IconButton(
+                          tooltip: 'Editar',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => onEdit!(unit)),
+                    if (onToggle != null)
+                      IconButton(
+                          tooltip: active ? 'Desactivar' : 'Activar',
+                          icon: Icon(active
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined),
+                          onPressed: () => onToggle!(unit)),
+                  ],
+                ),
+              );
+            }),
+        ],
+      );
 }
 
 class ValuesPage extends StatefulWidget {
@@ -954,10 +1182,11 @@ class _AuthoritiesPageState extends AdminPageState<AuthoritiesPage> {
                                 published: publishNow,
                                 photoBytes: photo?.bytes,
                                 photoFilename: photo?.name);
-                            if (result.isSuccess && mounted) {
+                            if (!mounted || !context.mounted) return;
+                            if (result.isSuccess) {
                               Navigator.pop(context);
                               _load();
-                            } else if (mounted) {
+                            } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                       content: Text(result.failure?.message ??
@@ -981,7 +1210,10 @@ class GacetaPage extends StatefulWidget {
 }
 
 class _GacetaPageState extends AdminPageState<GacetaPage> {
-  List<dynamic> categories = [], documents = [];
+  static const _noEmitter = '';
+  static const _otherEmitter = 'other';
+  List<dynamic> categories = [], documents = [], units = [];
+  String? unitsError;
   @override
   void initState() {
     super.initState();
@@ -992,6 +1224,14 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
     if (mounted) setState(() => loading = true);
     final cats = await repository.categories();
     final docs = await repository.documents();
+    if (!mounted) return;
+    final session = context.read<SessionCubit>().state!;
+    if (hasPermission(session, 'gestion.organizational_units.read') &&
+        hasPermission(session, 'gestion.gaceta.manage')) {
+      final unitList = await repository.organizationalUnits();
+      if (unitList.isSuccess) units = unitList.value!;
+      unitsError = unitList.failure?.message;
+    }
     if (cats.isSuccess) categories = cats.value!;
     if (docs.isSuccess) documents = (docs.value!['items'] as List<dynamic>);
     if (!cats.isSuccess) error = cats.failure?.message;
@@ -1046,6 +1286,8 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
       {required bool canManage, required bool canPublish}) {
     final published = doc['is_published'] == true;
     final pdf = doc['pdf'] as Map?;
+    final emitter = doc['emitter'] as Map?;
+    final emitterName = emitter?['name'] as String?;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: LayoutBuilder(builder: (context, constraints) {
@@ -1054,7 +1296,9 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
           Text('${doc['number']} · ${doc['title']}',
               style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text('${doc['category']['name']} · ${doc['published_at']}',
+          Text(
+              '${doc['category']['name']} · ${doc['published_at']}'
+              '${emitterName != null && emitterName.isNotEmpty ? ' · $emitterName' : ''}',
               style: Theme.of(context).textTheme.bodySmall),
         ]);
         final status = Chip(
@@ -1064,6 +1308,8 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
               published ? const Color(0xffd9f2e3) : const Color(0xfff1f1ed),
         );
         final actions = Wrap(spacing: 4, children: [
+          _actionButton(
+              Icons.info_outline, 'Ver detalle', () => _documentDetail(doc)),
           if (canManage)
             _actionButton(
                 Icons.edit_outlined, 'Editar', () => _documentDialog(doc)),
@@ -1208,14 +1454,54 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
     name.dispose();
   }
 
+  Future<void> _documentDetail(Map document) async {
+    final emitter = document['emitter'] as Map?;
+    final description = document['description'] as String?;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(document['title'] as String),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+                '${document['number']} · ${document['category']['name']} · ${document['published_at']}'),
+            if (emitter != null) Text('Emisor: ${emitter['name']}'),
+            if (description != null && description.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(description),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _documentDialog([Map? existing]) async {
     final number = ControllerFieldPro(),
         title = ControllerFieldPro(),
         description = ControllerFieldPro(),
-        publishedAt = ControllerFieldPro();
+        publishedAt = ControllerFieldPro(),
+        emitterLabel = ControllerFieldPro();
     final formKey = GlobalKey<FormState>();
     String? category = existing?['category_id'] as String? ??
         categories.first['id'] as String?;
+    final existingEmitter = existing?['emitter'] as Map?;
+    final currentUnit = existingEmitter?['unit_id'] as String?;
+    final currentLabel =
+        currentUnit == null ? (existingEmitter?['name'] as String?) : null;
+    var emitter =
+        currentUnit ?? (currentLabel == null ? _noEmitter : _otherEmitter);
+    emitterLabel.setValue(currentLabel ?? '');
+    final availableUnits = _availableUnits(existingEmitter);
     PlatformFile? file;
     final currentPdf = existing?['pdf'] as Map?;
     if (existing != null) {
@@ -1228,6 +1514,7 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
         context: context,
         builder: (_) => StatefulBuilder(
             builder: (context, refresh) => AlertDialog(
+                    scrollable: true,
                     title: Text(existing == null
                         ? 'Nuevo documento de Gaceta'
                         : 'Editar documento de Gaceta'),
@@ -1280,6 +1567,41 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
                                       controller: description,
                                       label: 'Descripción',
                                       maxLength: 2000),
+                                  DropdownButtonFormField<String>(
+                                      value: emitter,
+                                      isExpanded: true,
+                                      decoration: decoration('Emisor').copyWith(
+                                          helperText: unitsError == null
+                                              ? null
+                                              : 'No se pudo cargar el catálogo de unidades.'),
+                                      items: [
+                                        const DropdownMenuItem(
+                                            value: _noEmitter,
+                                            child: Text('Sin emisor')),
+                                        ...availableUnits.map((item) =>
+                                            DropdownMenuItem(
+                                                value: item['id'] as String,
+                                                child: Text(
+                                                    item['name'] as String,
+                                                    overflow: TextOverflow
+                                                        .ellipsis))),
+                                        const DropdownMenuItem(
+                                            value: _otherEmitter,
+                                            child: Text(
+                                                'Otro / texto personalizado')),
+                                      ],
+                                      onChanged: (value) => refresh(
+                                          () => emitter = value ?? _noEmitter)),
+                                  if (emitter == _otherEmitter)
+                                    AppTextField(
+                                        controller: emitterLabel,
+                                        label: 'Nombre del emisor',
+                                        maxLength: 200,
+                                        validators: [
+                                          RequiredValid(
+                                              error:
+                                                  'Indique el nombre del emisor.'),
+                                        ]),
                                   AppTextField(
                                       controller: publishedAt,
                                       label: 'Fecha de publicación',
@@ -1334,6 +1656,15 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
                                         existing?['is_published'] == true
                                             ? 'true'
                                             : 'false',
+                                    if (emitter == _noEmitter &&
+                                        existingEmitter != null)
+                                      'clear_emitter': 'true',
+                                    if (emitter == _otherEmitter)
+                                      'emitter_label':
+                                          emitterLabel.getValue().trim(),
+                                    if (emitter != _noEmitter &&
+                                        emitter != _otherEmitter)
+                                      'emitter_unit_id': emitter,
                                   });
                                   if (file != null) {
                                     data.files.add(MapEntry(
@@ -1362,6 +1693,19 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
     title.dispose();
     description.dispose();
     publishedAt.dispose();
+    emitterLabel.dispose();
+  }
+
+  List<Map> _availableUnits(Map? existingEmitter) {
+    final currentId = existingEmitter?['unit_id'] as String?;
+    final choices = units
+        .cast<Map>()
+        .where((item) => item['is_active'] == true || item['id'] == currentId)
+        .toList();
+    if (currentId != null && !choices.any((item) => item['id'] == currentId)) {
+      choices.add({'id': currentId, 'name': existingEmitter!['name']});
+    }
+    return choices;
   }
 }
 

@@ -69,6 +69,23 @@ class GestionRepository {
           photoFilename: photoFilename));
   Future<Result<void>> toggleAuthority(String id, String action) async =>
       _run(() => api.toggleAuthority(id, action));
+  Future<Result<List<dynamic>>> organizationalUnits() async =>
+      _run(api.organizationalUnits);
+  Future<Result<Map<String, dynamic>>> saveOrganizationalUnit(
+          {String? id,
+          required String name,
+          String? description,
+          required int displayOrder,
+          required bool active}) async =>
+      _run(() => api.saveOrganizationalUnit(
+          id: id,
+          name: name,
+          description: description,
+          displayOrder: displayOrder,
+          active: active));
+  Future<Result<void>> toggleOrganizationalUnit(
+          String id, String action) async =>
+      _run(() => api.toggleOrganizationalUnit(id, action));
   Future<Result<List<dynamic>>> categories() async => _run(api.categories);
   Future<Result<Map<String, dynamic>>> saveCategory(
           {String? id,

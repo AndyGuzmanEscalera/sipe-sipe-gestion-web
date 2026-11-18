@@ -172,3 +172,13 @@ no declarado.
 
 `ADMIN` tiene los 19. `EDITOR` puede leer y gestionar autoridades y Gaceta
 (incluido publicar) y subir media; **no** modifica usuarios ni roles.
+
+## Ajustes públicos, estructura y emisor de Gaceta
+
+El portal consulta los ajustes, las unidades activas y la Gaceta al abrir la página. La API pública conserva `Cache-Control: public, max-age=30`. Una caché intermedia puede tardar hasta 30 segundos en reflejar una edición. Los valores públicos para el nombre oficial y el lema siguen usando las claves `name` y `motto` de Gestión.
+
+La migración `gestion_0004` agrega el catálogo y los campos opcionales de emisor. No importa contenido automáticamente. En instalaciones existentes, la migración concede los permisos de lectura y gestión a ADMIN y EDITOR conservando las asignaciones previas. En instalaciones nuevas, el seed habitual asigna estos permisos al crear los roles.
+
+Para la carga inicial, valide con el municipio los nueve nombres del fixture anterior. Dé de alta en Gestión solo las unidades confirmadas y registre el nombre, el orden y, si existe, la descripción oficial. Busque cada unidad por nombre antes de crearla y edite el registro existente si ya fue cargado. La restricción de nombre único protege contra duplicados en reintentos. Active cada unidad cuando deba aparecer en el portal. Los candidatos del fixture anterior, en su orden original, eran Alcaldía, Concejo Municipal, Secretaría de Gobierno, Secretaría de Hacienda, Secretaría de Obras Públicas, Secretaría de Desarrollo Humano, Secretaría de Desarrollo Económico, Unidad de Comunicación y Unidad de Sistemas e Informática.
+
+Los documentos anteriores conservan el emisor vacío. En ediciones de Gaceta, omitir ambos campos conserva el emisor existente. Envíe `clear_emitter=true` para quitarlo, o un único campo `emitter_unit_id` / `emitter_label` para cambiarlo.

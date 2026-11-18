@@ -127,6 +127,29 @@ class GestionApi {
   Future<void> toggleAuthority(String id, String action) async =>
       _dio.post('/api/admin/authorities/$id/$action');
 
+  Future<List<dynamic>> organizationalUnits() async =>
+      _list(await _dio.get('/api/admin/organizational-units'));
+
+  Future<Map<String, dynamic>> saveOrganizationalUnit(
+      {String? id,
+      required String name,
+      String? description,
+      required int displayOrder,
+      required bool active}) async {
+    final data = {
+      'name': name,
+      'description': description,
+      'display_order': displayOrder,
+      'is_active': active
+    };
+    return _map(id == null
+        ? await _dio.post('/api/admin/organizational-units', data: data)
+        : await _dio.put('/api/admin/organizational-units/$id', data: data));
+  }
+
+  Future<void> toggleOrganizationalUnit(String id, String action) async =>
+      _dio.post('/api/admin/organizational-units/$id/$action');
+
   Future<List<dynamic>> categories() async =>
       _list(await _dio.get('/api/admin/gaceta/categories'));
   Future<Map<String, dynamic>> saveCategory(
