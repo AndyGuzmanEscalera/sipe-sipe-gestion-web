@@ -25,7 +25,7 @@ services:
     ports:
       - "${BACKEND_PORT:-8001}:8000"
     env_file:
-      - .env
+      - ${ENV_FILE:-.env}
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sipe_app}:${POSTGRES_PASSWORD:-sipe_dev_password}@postgres:5432/${POSTGRES_DB:-gestion_sipe}
       POSTGRES_HOST: postgres

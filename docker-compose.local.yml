@@ -1,0 +1,43 @@
+services:
+  postgres:
+    container_name: sipe_gestion_local_db
+    ports: !override []
+    environment:
+      # PostgreSQL es accesible solo dentro de la red declarada por Compose.
+      # La autenticación trust evita guardar una contraseña local en disco.
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_PASSWORD: ""
+    volumes: !override
+      - gestion_local_postgres_data:/var/lib/postgresql/data
+
+  backend:
+    container_name: sipe_gestion_local_backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.local
+    volumes: !override
+      - gestion_local_storage:/app/storage
+      - gestion_local_runtime:/run/sipe-gestion
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sipe_app}@postgres:5432/${POSTGRES_DB:-gestion_sipe}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        runtime_env=/run/sipe-gestion/runtime.env
+        if [ ! -s "$$runtime_env" ]; then
+          umask 077
+          printf 'JWT_ACCESS_SECRET=%s\n' "$$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" > "$$runtime_env"
+        fi
+        . "$$runtime_env"
+        alembic upgrade head
+        python -m app.scripts.seed
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+volumes:
+  gestion_local_postgres_data:
+    name: sipe_gestion_local_postgres_data
+  gestion_local_storage:
+    name: sipe_gestion_local_storage
+  gestion_local_runtime:
+    name: sipe_gestion_local_runtime

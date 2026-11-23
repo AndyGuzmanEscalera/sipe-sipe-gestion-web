@@ -13,6 +13,51 @@ La V1 administra configuración pública, alcalde, información institucional, v
 
 ## Backend local
 
+### Docker Compose reproducible
+
+Esta configuración crea su propia red, base PostgreSQL y volúmenes locales.
+No usa Cloudflare ni la configuración de producción. Las migraciones y el seed
+de permisos se aplican automáticamente antes de que el backend quede listo.
+
+```powershell
+Copy-Item .env.local.example .env.local
+docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d
+```
+
+El backend queda disponible en `http://localhost:8001`. PostgreSQL queda
+dentro de Docker y solo es accesible desde los servicios de Compose.
+El archivo `.env.local` no contiene secretos. En el primer inicio, el
+contenedor genera un JWT local y lo guarda en su volumen privado de runtime.
+Después de cambiar dependencias o el `Dockerfile.local`, agregue `--build` al
+comando de arranque.
+
+Comprobaciones de desarrollo local:
+
+```powershell
+docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml ps
+Invoke-WebRequest http://localhost:8001/health
+Invoke-WebRequest http://localhost:8001/health/database
+Invoke-WebRequest http://localhost:8001/api/public/site-settings
+docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml exec backend sh -ec '. /run/sipe-gestion/runtime.env; alembic current'
+docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml exec backend env -u JWT_ACCESS_SECRET pytest -q
+```
+
+`postgres` y `backend` deben mostrar estado `healthy`. La prueba `pytest -q`
+incluye los casos de almacenamiento y media sin tocar los volúmenes locales.
+Para detener el entorno sin borrar datos:
+
+```powershell
+docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml down
+```
+
+Para eliminar también la base y los archivos locales:
+
+```powershell
+docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml down -v
+```
+
+### Flujo heredado
+
 1. Copiar `.env.example` a `.env` y definir `JWT_ACCESS_SECRET`.
 2. Levantar PostgreSQL y backend:
 
