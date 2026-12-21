@@ -156,6 +156,43 @@ def test_existing_document_without_emitter_still_works(client, admin_headers):
     assert any(row['id'] == created['id'] for row in listing.json()['items'])
 
 
+def test_empty_emitter_strings_are_treated_as_absent(client, admin_headers):
+    """Los clientes web envían cadenas vacías cuando el campo no se usa."""
+    category = _category(client, admin_headers, 'Cadenas vacias')
+
+    response = _create_document(
+        client, admin_headers, category['id'],
+        emitter_unit_id='', emitter_label='')
+    assert response.status_code == 200, response.text
+    assert response.json()['emitter'] is None
+
+
+def test_invalid_emitter_unit_identifier_is_rejected(client, admin_headers):
+    category = _category(client, admin_headers, 'Identificador invalido')
+
+    response = _create_document(
+        client, admin_headers, category['id'], emitter_unit_id='no-es-un-uuid')
+    assert response.status_code == 422, response.text
+
+
+def test_emitter_unit_must_exist(client, admin_headers):
+    category = _category(client, admin_headers, 'Unidad inexistente')
+
+    response = _create_document(
+        client, admin_headers, category['id'], emitter_unit_id=str(uuid.uuid4()))
+    assert response.status_code == 422, response.text
+
+
+def test_emitter_unit_and_label_are_mutually_exclusive(client, admin_headers):
+    unit = _unit(client, admin_headers, 'Alcaldía Exclusiva')
+    category = _category(client, admin_headers, 'Mutuamente excluyentes')
+
+    response = _create_document(
+        client, admin_headers, category['id'],
+        emitter_unit_id=str(unit['id']), emitter_label='Concejo Municipal')
+    assert response.status_code == 422, response.text
+
+
 def test_inactive_emitter_is_retained_but_cannot_be_assigned_to_new_document(client, admin_headers):
     unit = _unit(client, admin_headers)
     category = _category(client, admin_headers)
