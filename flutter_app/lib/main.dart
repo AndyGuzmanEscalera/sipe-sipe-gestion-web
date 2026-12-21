@@ -15,6 +15,7 @@ import 'core/util/form/validator_field/valid.dart';
 import 'core/util/form/validator_field/validator_field.dart';
 import 'core/util/gaceta_date.dart';
 import 'shared/widgets/form/app_text_field.dart';
+import 'cms_pages.dart';
 
 final getIt = GetIt.instance;
 
@@ -109,84 +110,82 @@ bool hasPermission(Map<String, dynamic> session, String permission) {
 
 /// Valida una fecha en formato AAAA-MM-DD (el que espera el backend).
 
+class _ShellDestination {
+  const _ShellDestination(this.title, this.page, {this.group = 'Página web'});
+  final String title;
+  final Widget page;
+  final String group;
+}
+
 class _AppShellState extends State<AppShell> {
   int index = 0;
-  final titles = const [
-    'Configuración del sitio',
-    'Alcalde',
-    'Información institucional',
-    'Valores institucionales',
-    'Autoridades / Gabinete',
-    'Gaceta municipal',
-    'Usuarios',
-    'Roles'
-  ];
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionCubit>().state;
     if (session == null) return const LoginPage();
-    final pages = [
-      const SettingsPage(),
-      const MayorPage(),
-      const InstitutionalPage(),
-      const ValuesPage(),
-      const AuthoritiesPage(),
-      const GacetaPage(),
-      const UsersPage(),
-      const RolesPage(),
+    final api = getIt<GestionApi>();
+    final destinations = [
+      const _ShellDestination('General', SettingsPage()),
+      const _ShellDestination('Alcalde', MayorPage()),
+      const _ShellDestination('Institucional', InstitutionalPage()),
+      const _ShellDestination('Valores', ValuesPage()),
+      const _ShellDestination('Autoridades / Gabinete', AuthoritiesPage()),
+      const _ShellDestination('Gaceta', GacetaPage()),
+      _ShellDestination('Noticias', newsPage(api)),
+      _ShellDestination('Eventos', eventsPage(api)),
+      _ShellDestination('Avisos', noticesPage(api)),
+      _ShellDestination('Galería', galleryPage(api)),
+      _ShellDestination('Trámites', proceduresPage(api)),
+      _ShellDestination('Turismo', tourismPage(api)),
+      _ShellDestination('Transparencia', transparencyPage(api)),
+      _ShellDestination('Indicadores', statsPage(api)),
+      _ShellDestination('Enlaces / Accesos', linksPage(api)),
+      const _ShellDestination('Usuarios', UsersPage(), group: 'Administración'),
+      const _ShellDestination('Roles', RolesPage(), group: 'Administración'),
     ];
+    final current = destinations[index];
+    final groups = <String, List<_ShellDestination>>{};
+    for (final item in destinations) {
+      groups.putIfAbsent(item.group, () => []).add(item);
+    }
     return Scaffold(
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: index,
-            onDestinationSelected: (value) => setState(() => index = value),
-            labelType: NavigationRailLabelType.all,
-            leading: const Padding(
-                padding: EdgeInsets.only(bottom: 28),
-                child: Icon(Icons.account_balance,
-                    color: Color(0xff40902f), size: 32)),
-            destinations: const [
-              NavigationRailDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: Text('Sitio')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: Text('Alcalde')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.info_outline),
-                  selectedIcon: Icon(Icons.info),
-                  label: Text('Institucional')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.format_list_bulleted),
-                  selectedIcon: Icon(Icons.format_list_bulleted),
-                  label: Text('Valores')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.groups_outlined),
-                  selectedIcon: Icon(Icons.groups),
-                  label: Text('Autoridades')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.description_outlined),
-                  selectedIcon: Icon(Icons.description),
-                  label: Text('Gaceta')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: Text('Usuarios')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.security_outlined),
-                  selectedIcon: Icon(Icons.security),
-                  label: Text('Roles')),
+      key: _scaffoldKey,
+      drawer: Drawer(
+        child: SafeArea(
+          child: ListView(
+            children: [
+              const DrawerHeader(
+                child: Text('Sipe Sipe Gestión', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              ),
+              for (final group in groups.entries) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Text(group.key, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xff40902f))),
+                ),
+                for (final item in group.value)
+                  ListTile(
+                    title: Text(item.title),
+                    selected: destinations[index] == item,
+                    onTap: () {
+                      setState(() => index = destinations.indexOf(item));
+                      Navigator.pop(context);
+                    },
+                  ),
+              ],
             ],
           ),
-          const VerticalDivider(width: 1),
-          Expanded(
-              child: Column(children: [
-            AppHeader(title: titles[index], session: session),
-            Expanded(child: pages[index]),
-          ])),
+        ),
+      ),
+      body: Column(
+        children: [
+          AppHeader(
+            title: current.title,
+            session: session,
+            onMenu: () => _scaffoldKey.currentState?.openDrawer(),
+          ),
+          Expanded(child: current.page),
         ],
       ),
     );
@@ -194,9 +193,10 @@ class _AppShellState extends State<AppShell> {
 }
 
 class AppHeader extends StatelessWidget {
-  const AppHeader({required this.title, required this.session, super.key});
+  const AppHeader({required this.title, required this.session, this.onMenu, super.key});
   final String title;
   final Map<String, dynamic> session;
+  final VoidCallback? onMenu;
   @override
   Widget build(BuildContext context) => Container(
         height: 76,
@@ -205,6 +205,12 @@ class AppHeader extends StatelessWidget {
             color: Colors.white,
             border: Border(bottom: BorderSide(color: Color(0xffdce8e0)))),
         child: Row(children: [
+          if (onMenu != null)
+            IconButton(
+              tooltip: 'Menú',
+              onPressed: onMenu,
+              icon: const Icon(Icons.menu),
+            ),
           Expanded(
               child: Text(title,
                   style: Theme.of(context)

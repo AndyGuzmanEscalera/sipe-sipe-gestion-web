@@ -265,6 +265,61 @@ class GestionApi {
       _main.post('/api/admin/gaceta/$id/${publish ? 'publish' : 'unpublish'}');
   Future<void> deleteDocument(String id) async =>
       _main.delete('/api/admin/gaceta/$id');
+
+  Future<List<dynamic>> newsList() async => _list(await _main.get('/api/admin/news'));
+  Future<Map<String, dynamic>> saveNews(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/news', data: data) : await _main.put('/api/admin/news/$id', data: data));
+  Future<void> newsAction(String id, String action) async => _main.post('/api/admin/news/$id/$action');
+
+  Future<List<dynamic>> eventsList() async => _list(await _main.get('/api/admin/events'));
+  Future<Map<String, dynamic>> saveEvent(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/events', data: data) : await _main.put('/api/admin/events/$id', data: data));
+  Future<void> eventAction(String id, String action) async => _main.post('/api/admin/events/$id/$action');
+
+  Future<List<dynamic>> noticesList() async => _list(await _main.get('/api/admin/notices'));
+  Future<Map<String, dynamic>> saveNotice(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/notices', data: data) : await _main.put('/api/admin/notices/$id', data: data));
+  Future<void> noticeAction(String id, String action) async => _main.post('/api/admin/notices/$id/$action');
+
+  Future<List<dynamic>> galleryList() async => _list(await _main.get('/api/admin/gallery'));
+  Future<Map<String, dynamic>> saveGalleryItem(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/gallery', data: data) : await _main.put('/api/admin/gallery/$id', data: data));
+  Future<void> galleryAction(String id, String action) async => _main.post('/api/admin/gallery/$id/$action');
+
+  Future<List<dynamic>> proceduresList() async => _list(await _main.get('/api/admin/procedures'));
+  Future<Map<String, dynamic>> saveProcedure(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/procedures', data: data) : await _main.put('/api/admin/procedures/$id', data: data));
+  Future<void> procedureAction(String id, String action) async => _main.post('/api/admin/procedures/$id/$action');
+
+  Future<List<dynamic>> tourismList() async => _list(await _main.get('/api/admin/tourism'));
+  Future<Map<String, dynamic>> saveTourism(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/tourism', data: data) : await _main.put('/api/admin/tourism/$id', data: data));
+  Future<void> tourismAction(String id, String action) async => _main.post('/api/admin/tourism/$id/$action');
+
+  Future<List<dynamic>> transparencyList() async => _list(await _main.get('/api/admin/transparency'));
+  Future<Map<String, dynamic>> saveTransparency(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/transparency', data: data) : await _main.put('/api/admin/transparency/$id', data: data));
+  Future<void> transparencyAction(String id, String action) async => _main.post('/api/admin/transparency/$id/$action');
+
+  Future<List<dynamic>> councilMembers() async => _list(await _main.get('/api/admin/council/members'));
+  Future<Map<String, dynamic>> councilSettings() async => _map(await _main.get('/api/admin/council/settings'));
+  Future<Map<String, dynamic>> saveCouncilSettings(Map<String, dynamic> data) async => _map(await _main.put('/api/admin/council/settings', data: data));
+  Future<Map<String, dynamic>> saveCouncilMember(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/council/members', data: data) : await _main.put('/api/admin/council/members/$id', data: data));
+  Future<void> councilMemberAction(String id, String action) async => _main.post('/api/admin/council/members/$id/$action');
+
+  Future<List<dynamic>> siteStatsList() async => _list(await _main.get('/api/admin/site-stats'));
+  Future<Map<String, dynamic>> saveSiteStat(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/site-stats', data: data) : await _main.put('/api/admin/site-stats/$id', data: data));
+  Future<void> siteStatAction(String id, String action) async => _main.post('/api/admin/site-stats/$id/$action');
+
+  Future<List<dynamic>> editorialLinks() async => _list(await _main.get('/api/admin/editorial-links'));
+  Future<Map<String, dynamic>> saveEditorialLink(Map<String, dynamic> data, {String? id}) async =>
+      _map(id == null ? await _main.post('/api/admin/editorial-links', data: data) : await _main.put('/api/admin/editorial-links/$id', data: data));
+  Future<void> editorialLinkAction(String id, String action) async => _main.post('/api/admin/editorial-links/$id/$action');
+
+  Future<List<dynamic>> contactMessages() async => _list(await _main.get('/api/admin/contact-messages'));
+
   Map<String, dynamic> _map(Response<dynamic> response) =>
       Map<String, dynamic>.from(response.data as Map);
   List<dynamic> _list(Response<dynamic> response) =>
