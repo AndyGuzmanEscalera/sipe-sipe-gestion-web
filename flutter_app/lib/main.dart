@@ -15,7 +15,7 @@ import 'core/util/form/validator_field/valid.dart';
 import 'core/util/form/validator_field/validator_field.dart';
 import 'core/util/gaceta_date.dart';
 import 'shared/widgets/form/app_text_field.dart';
-import 'cms_pages.dart';
+import 'cms/structured_cms_pages.dart';
 
 final getIt = GetIt.instance;
 
@@ -132,7 +132,8 @@ class _AppShellState extends State<AppShell> {
       const _ShellDestination('Institucional', InstitutionalPage()),
       const _ShellDestination('Valores', ValuesPage()),
       const _ShellDestination('Autoridades / Gabinete', AuthoritiesPage()),
-      const _ShellDestination('Gaceta', GacetaPage()),
+      const       _ShellDestination('Gaceta', GacetaPage()),
+      _ShellDestination('Concejo', councilPage(api)),
       _ShellDestination('Noticias', newsPage(api)),
       _ShellDestination('Eventos', eventsPage(api)),
       _ShellDestination('Avisos', noticesPage(api)),
@@ -142,6 +143,7 @@ class _AppShellState extends State<AppShell> {
       _ShellDestination('Transparencia', transparencyPage(api)),
       _ShellDestination('Indicadores', statsPage(api)),
       _ShellDestination('Enlaces / Accesos', linksPage(api)),
+      _ShellDestination('Mensajes de contacto', contactInboxPage(api), group: 'Administración'),
       const _ShellDestination('Usuarios', UsersPage(), group: 'Administración'),
       const _ShellDestination('Roles', RolesPage(), group: 'Administración'),
     ];

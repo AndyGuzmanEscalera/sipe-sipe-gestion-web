@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
 import 'src/core/network/auth_interceptor.dart';
@@ -58,6 +60,7 @@ class GestionApi {
   late final AuthRefreshCoordinator _coordinator;
   late final Dio _main;
   late final Dio _refresh;
+  Timer? _refreshTimer;
 
   Dio _baseDio() => Dio(BaseOptions(
         baseUrl: baseUrl,
@@ -67,8 +70,7 @@ class GestionApi {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
         },
-        // BrowserHttpClientAdapter lee esta opción de Dio y adjunta las
-        // cookies HttpOnly en peticiones cross-origin.
+        validateStatus: (status) => status != null && status < 600,
         extra: const {'withCredentials': true},
       ));
 
@@ -80,6 +82,10 @@ class GestionApi {
     final data = response.data;
     if (response.statusCode != 200 || data is! Map) return null;
     final token = data['access_token'];
+    final expiresIn = data['expires_in'];
+    if (expiresIn is int) {
+      _scheduleProactiveRefresh(expiresIn);
+    }
     return token is String && token.isNotEmpty ? token : null;
   }
 
@@ -99,7 +105,19 @@ class GestionApi {
     if (token is String && token.isNotEmpty) {
       _tokenStore.startSession(token);
     }
+    final expiresIn = data['expires_in'];
+    if (expiresIn is int) {
+      _scheduleProactiveRefresh(expiresIn);
+    }
     return data;
+  }
+
+  void _scheduleProactiveRefresh(int expiresInSeconds) {
+    _refreshTimer?.cancel();
+    final delaySeconds = expiresInSeconds > 120 ? expiresInSeconds - 90 : (expiresInSeconds ~/ 2);
+    _refreshTimer = Timer(Duration(seconds: delaySeconds.clamp(15, 3600)), () async {
+      await _coordinator.refresh();
+    });
   }
 
   /// Cierra sesión en el servidor y descarta el token local.
@@ -115,8 +133,18 @@ class GestionApi {
   ///
   /// Devuelve true si se obtuvo un access token válido.
   Future<bool> restore() async {
-    final token = await _coordinator.refresh();
-    return token != null && token.isNotEmpty;
+    final response = await _refresh.post('/api/admin/auth/refresh');
+    final data = response.data;
+    if (response.statusCode == 200 && data is Map) {
+      final token = data['access_token'];
+      final expiresIn = data['expires_in'];
+      if (token is String && token.isNotEmpty) {
+        _tokenStore.setAccessToken(token);
+        if (expiresIn is int) _scheduleProactiveRefresh(expiresIn);
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<Map<String, dynamic>> me() async =>
@@ -269,7 +297,28 @@ class GestionApi {
   Future<List<dynamic>> newsList() async => _list(await _main.get('/api/admin/news'));
   Future<Map<String, dynamic>> saveNews(Map<String, dynamic> data, {String? id}) async =>
       _map(id == null ? await _main.post('/api/admin/news', data: data) : await _main.put('/api/admin/news/$id', data: data));
-  Future<void> newsAction(String id, String action) async => _main.post('/api/admin/news/$id/$action');
+  Future<void> newsAction(String id, String action) async =>
+      _main.post('/api/admin/news/$id/$action');
+
+  Future<List<dynamic>> listMedia() async {
+    final response = await _main.get('/api/admin/media', queryParameters: {'page': 1, 'page_size': 100});
+    final data = response.data;
+    if (data is Map && data['items'] is List) return List<dynamic>.from(data['items'] as List);
+    if (data is List) return List<dynamic>.from(data);
+    return [];
+  }
+
+  Future<Map<String, dynamic>> uploadMedia(List<int> bytes, String filename) async {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+      'kind': 'image',
+    });
+    return _map(await _main.post(
+      '/api/admin/media',
+      data: form,
+      options: Options(contentType: 'multipart/form-data'),
+    ));
+  }
 
   Future<List<dynamic>> eventsList() async => _list(await _main.get('/api/admin/events'));
   Future<Map<String, dynamic>> saveEvent(Map<String, dynamic> data, {String? id}) async =>
