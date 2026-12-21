@@ -94,6 +94,14 @@ class GestionRepository {
   Future<Result<void>> toggleOrganizationalUnit(
           String id, String action) async =>
       _run(() => api.toggleOrganizationalUnit(id, action));
+  Future<Result<void>> reorderOrganizationalUnits(List<String> ids) async =>
+      _run(() => api.reorderOrganizationalUnits(ids));
+  Future<Result<void>> reorderAuthorities(List<String> ids) async =>
+      _run(() => api.reorderAuthorities(ids));
+  Future<Result<void>> reorderInstitutionalValues(List<String> ids) async =>
+      _run(() => api.reorderInstitutionalValues(ids));
+  Future<Result<void>> reorderGacetaCategories(List<String> ids) async =>
+      _run(() => api.reorderGacetaCategories(ids));
   Future<Result<List<dynamic>>> categories() async => _run(api.categories);
   Future<Result<Map<String, dynamic>>> saveCategory(
           {String? id,
@@ -123,7 +131,7 @@ class GestionRepository {
     try {
       return Ok(await action());
     } on DioException catch (error) {
-      return Err(Failure(_messageFrom(error)));
+      return Err(Failure(messageFromDio(error)));
     } catch (error) {
       // `Err<T>` no admite `const` porque usa un parámetro de tipo.
       // ignore: prefer_const_constructors
@@ -132,34 +140,4 @@ class GestionRepository {
     }
   }
 
-  /// Traduce la respuesta de la API a un mensaje legible para el operador.
-  ///
-  /// Nunca se muestra la excepción cruda (DioException) al usuario.
-  String _messageFrom(DioException error) {
-    final data = error.response?.data;
-    if (data is Map && data['detail'] != null) {
-      final detail = data['detail'];
-      if (detail is String && detail.trim().isNotEmpty) {
-        return detail;
-      }
-      if (detail is List && detail.isNotEmpty) {
-        final first = detail.first;
-        if (first is Map && first['msg'] != null) {
-          return first['msg'].toString();
-        }
-      }
-    }
-    switch (error.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.connectionError:
-        return 'No se pudo conectar con el servidor. Verifique la red e intente nuevamente.';
-      case DioExceptionType.receiveTimeout:
-      case DioExceptionType.sendTimeout:
-        return 'El servidor tardó demasiado en responder. Intente nuevamente.';
-      case DioExceptionType.badCertificate:
-        return 'El certificado del servidor no es válido.';
-      default:
-        return 'Ocurrió un error inesperado. Intente nuevamente.';
-    }
-  }
 }

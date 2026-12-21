@@ -3,8 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:gestion_api/gestion_api.dart';
 
-import 'media_picker_field.dart';
+import 'package:sipe_sipe_gestion/core/datetime/la_paz_datetime.dart';
+import 'package:sipe_sipe_gestion/shared/widgets/form/app_date_picker_field.dart';
+
 import 'cms_common.dart';
+import 'cms_save.dart';
+import 'media_picker_field.dart';
 import 'youtube_util.dart';
 
 String _linksToText(dynamic links) {
@@ -70,75 +74,116 @@ class _NoticesCmsPageState extends State<NoticesCmsPage> {
     final tag = TextEditingController(text: existing?['tag'] as String? ?? 'Aviso');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
     final link = TextEditingController(text: existing?['link_url'] as String? ?? '');
-    final start = TextEditingController(text: existing?['start_date'] as String? ?? '');
-    final end = TextEditingController(text: existing?['end_date'] as String? ?? '');
+    var startDate = parseApiDateOnly(existing?['start_date'] as String?) ?? DateTime.now();
+    DateTime? endDate = parseApiDateOnly(existing?['end_date'] as String?);
     final priority = TextEditingController(text: '${existing?['priority'] ?? 0}');
     final video = TextEditingController(text: existing?['video_url'] as String? ?? '');
     var published = existing?['is_published'] == true;
     String? coverId = (existing?['cover'] as Map?)?['id'] as String?;
     String? coverUrl = (existing?['cover'] as Map?)?['url'] as String?;
+    final formKey = GlobalKey<FormState>();
+    var saving = false;
 
-    final ok = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo aviso' : 'Editar aviso'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: title, decoration: cmsField('Título')),
-                  TextField(controller: tag, decoration: cmsField('Tipo / etiqueta')),
-                  TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 4),
-                  TextField(controller: link, decoration: cmsField('Enlace (opcional)')),
-                  TextField(controller: start, decoration: cmsField('Fecha inicio (AAAA-MM-DD)')),
-                  TextField(controller: end, decoration: cmsField('Fecha fin (opcional)')),
-                  TextField(controller: priority, decoration: cmsField('Prioridad (mayor = más arriba)')),
-                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
-                  MediaPickerField(
-                    api: widget.api,
-                    label: 'Imagen (opcional)',
-                    mediaId: coverId,
-                    previewUrl: coverUrl,
-                    onChanged: (id, url) => setDlg(() {
-                      coverId = id;
-                      coverUrl = url;
-                    }),
-                  ),
-                  SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
-                ],
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: title,
+                      decoration: cmsField('Título', required: true),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Indique el título.' : null,
+                    ),
+                    TextFormField(controller: tag, decoration: cmsField('Tipo / etiqueta')),
+                    TextFormField(controller: description, decoration: cmsField('Descripción'), maxLines: 4),
+                    TextFormField(controller: link, decoration: cmsField('Enlace (opcional)')),
+                    AppDatePickerField(
+                      initialValue: startDate,
+                      onChanged: (d) => setDlg(() => startDate = d ?? startDate),
+                      label: 'Fecha inicio',
+                      required: true,
+                    ),
+                    AppDatePickerField(
+                      initialValue: endDate,
+                      onChanged: (d) => setDlg(() => endDate = d),
+                      label: 'Fecha fin (opcional)',
+                      required: false,
+                    ),
+                    TextFormField(
+                      controller: priority,
+                      decoration: cmsField('Prioridad (mayor = más arriba)'),
+                      keyboardType: TextInputType.number,
+                    ),
+                    TextFormField(controller: video, decoration: cmsField('YouTube (opcional)')),
+                    MediaPickerField(
+                      api: widget.api,
+                      label: 'Imagen (opcional)',
+                      mediaId: coverId,
+                      previewUrl: coverUrl,
+                      onChanged: (id, url) => setDlg(() {
+                        coverId = id;
+                        coverUrl = url;
+                      }),
+                    ),
+                    SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
+                  ],
+                ),
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () {
-                if (!_confirmYoutube(context, video.text)) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Guardar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      if (!_confirmYoutube(context, video.text)) return;
+                      if (endDate != null && endDate!.isBefore(startDate)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('La fecha fin debe ser igual o posterior al inicio.')),
+                        );
+                        return;
+                      }
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Aviso creado.' : 'Aviso actualizado.',
+                        action: () => widget.api.saveNotice({
+                          'title': title.text.trim(),
+                          'tag': tag.text.trim(),
+                          'description': description.text.trim(),
+                          'link_url': link.text.trim(),
+                          'start_date': formatApiDateOnly(startDate),
+                          'end_date': endDate == null ? null : formatApiDateOnly(endDate!),
+                          'priority': int.tryParse(priority.text.trim()) ?? 0,
+                          'cover_media_id': coverId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-  final startDate = start.text.trim().isEmpty ? DateTime.now().toIso8601String().substring(0, 10) : start.text.trim();
-    await widget.api.saveNotice({
-      'title': title.text.trim(),
-      'tag': tag.text.trim(),
-      'description': description.text.trim(),
-      'link_url': link.text.trim(),
-      'start_date': startDate,
-      'end_date': end.text.trim().isEmpty ? null : end.text.trim(),
-      'priority': int.tryParse(priority.text) ?? 0,
-      'cover_media_id': coverId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -214,9 +259,10 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo ítem' : 'Editar galería'),
           content: SizedBox(
@@ -245,33 +291,45 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () {
-                if (mediaId == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seleccione una imagen')));
-                  return;
-                }
-                if (!_confirmYoutube(context, video.text)) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Guardar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (mediaId == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seleccione una imagen')));
+                        return;
+                      }
+                      if (!_confirmYoutube(context, video.text)) return;
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Ítem de galería creado.' : 'Galería actualizada.',
+                        action: () => widget.api.saveGalleryItem({
+                          'media_id': mediaId,
+                          'title': title.text.trim(),
+                          'caption': caption.text.trim(),
+                          'credit': credit.text.trim(),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true || mediaId == null) return;
-    await widget.api.saveGalleryItem({
-      'media_id': mediaId,
-      'title': title.text.trim(),
-      'caption': caption.text.trim(),
-      'credit': credit.text.trim(),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -285,6 +343,10 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
         onEdit: (m) => _dialog(existing: m),
         onToggle: (m) async {
           await widget.api.galleryAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
+          await _load();
+        },
+        onReorder: (sorted) async {
+          await widget.api.reorderGallery(sorted.map((e) => e['id'] as String).toList());
           await _load();
         },
       ),
@@ -330,9 +392,10 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo trámite' : 'Editar trámite'),
           content: SizedBox(
@@ -367,35 +430,51 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () {
-                if (!_confirmYoutube(context, video.text)) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Guardar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (name.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el nombre del trámite.')));
+                        return;
+                      }
+                      if (!_confirmYoutube(context, video.text)) return;
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Trámite creado.' : 'Trámite actualizado.',
+                        action: () => widget.api.saveProcedure({
+                          'name': name.text.trim(),
+                          'description': description.text.trim(),
+                          'requirements': requirements.text.trim(),
+                          'cost_label': cost.text.trim(),
+                          'hours_label': hours.text.trim(),
+                          'unit_name': unit.text.trim(),
+                          'duration_days': int.tryParse(duration.text),
+                          'links_json': _encodeLinkLines(links.text),
+                          'documents_json': _encodeLinkLines(documents.text),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'media_id': mediaId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveProcedure({
-      'name': name.text.trim(),
-      'description': description.text.trim(),
-      'requirements': requirements.text.trim(),
-      'cost_label': cost.text.trim(),
-      'hours_label': hours.text.trim(),
-      'unit_name': unit.text.trim(),
-      'duration_days': int.tryParse(duration.text),
-      'links_json': _encodeLinkLines(links.text),
-      'documents_json': _encodeLinkLines(documents.text),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'media_id': mediaId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -409,6 +488,10 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
         onEdit: (m) => _dialog(existing: m),
         onToggle: (m) async {
           await widget.api.procedureAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
+          await _load();
+        },
+        onReorder: (sorted) async {
+          await widget.api.reorderProcedures(sorted.map((e) => e['id'] as String).toList());
           await _load();
         },
       ),
@@ -451,9 +534,10 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo lugar' : 'Editar turismo'),
           content: SizedBox(
@@ -485,32 +569,48 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () {
-                if (!_confirmYoutube(context, video.text)) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Guardar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (name.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el nombre del lugar.')));
+                        return;
+                      }
+                      if (!_confirmYoutube(context, video.text)) return;
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Lugar creado.' : 'Turismo actualizado.',
+                        action: () => widget.api.saveTourism({
+                          'name': name.text.trim(),
+                          'slug': slug.text.trim().isEmpty ? null : slug.text.trim(),
+                          'summary': summary.text.trim(),
+                          'location_label': location.text.trim(),
+                          'distance_km': distance.text.trim().isEmpty ? null : distance.text.trim(),
+                          'extra_info': extra.text.trim(),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'media_id': mediaId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveTourism({
-      'name': name.text.trim(),
-      'slug': slug.text.trim().isEmpty ? null : slug.text.trim(),
-      'summary': summary.text.trim(),
-      'location_label': location.text.trim(),
-      'distance_km': distance.text.trim().isEmpty ? null : distance.text.trim(),
-      'extra_info': extra.text.trim(),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'media_id': mediaId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -524,6 +624,10 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
         onEdit: (m) => _dialog(existing: m),
         onToggle: (m) async {
           await widget.api.tourismAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
+          await _load();
+        },
+        onReorder: (sorted) async {
+          await widget.api.reorderTourism(sorted.map((e) => e['id'] as String).toList());
           await _load();
         },
       ),
@@ -567,9 +671,10 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo ítem' : 'Editar transparencia'),
           content: SizedBox(
@@ -605,31 +710,47 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () {
-                if (!_confirmYoutube(context, video.text)) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Guardar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (title.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el título.')));
+                        return;
+                      }
+                      if (!_confirmYoutube(context, video.text)) return;
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Ítem creado.' : 'Transparencia actualizada.',
+                        action: () => widget.api.saveTransparency({
+                          'title': title.text.trim(),
+                          'description': description.text.trim(),
+                          'url': url.text.trim(),
+                          'item_type': itemType,
+                          'icon': icon.text.trim(),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'media_id': mediaId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveTransparency({
-      'title': title.text.trim(),
-      'description': description.text.trim(),
-      'url': url.text.trim(),
-      'item_type': itemType,
-      'icon': icon.text.trim(),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'media_id': mediaId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -643,6 +764,10 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
         onEdit: (m) => _dialog(existing: m),
         onToggle: (m) async {
           await widget.api.transparencyAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
+          await _load();
+        },
+        onReorder: (sorted) async {
+          await widget.api.reorderTransparency(sorted.map((e) => e['id'] as String).toList());
           await _load();
         },
       ),

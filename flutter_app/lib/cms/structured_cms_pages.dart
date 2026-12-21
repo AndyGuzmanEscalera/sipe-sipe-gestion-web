@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:gestion_api/gestion_api.dart';
 
+import 'package:sipe_sipe_gestion/core/datetime/la_paz_datetime.dart';
+
 import 'cms_common.dart';
+import 'cms_save.dart';
 import 'media_picker_field.dart';
 import 'youtube_util.dart';
+import '../shared/widgets/form/app_date_picker_field.dart';
+import '../shared/widgets/form/app_datetime_picker_field.dart';
 
 class NewsCmsPage extends StatefulWidget {
   const NewsCmsPage({required this.api, super.key});
@@ -36,80 +41,106 @@ class _NewsCmsPageState extends State<NewsCmsPage> {
     final body = TextEditingController(text: existing?['body'] as String? ?? '');
     final category = TextEditingController(text: existing?['category'] as String? ?? '');
     final author = TextEditingController(text: existing?['author'] as String? ?? '');
-    final publishedAt = TextEditingController(text: existing?['published_at'] as String? ?? '');
     final video = TextEditingController(text: existing?['video_url'] as String? ?? '');
     var published = existing?['is_published'] == true;
     var featured = existing?['featured'] == true;
+    var publishedDate = parseApiDateOnly(existing?['published_at'] as String?) ?? DateTime.now();
     String? coverId = (existing?['cover'] as Map?)?['id'] as String?;
     String? coverUrl = (existing?['cover'] as Map?)?['url'] as String?;
+    final formKey = GlobalKey<FormState>();
+    var saving = false;
 
-    final saved = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nueva noticia' : 'Editar noticia'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: title, decoration: cmsField('Título')),
-                  TextField(controller: slug, decoration: cmsField('Slug (opcional)')),
-                  TextField(controller: excerpt, decoration: cmsField('Resumen'), maxLines: 2),
-                  TextField(controller: body, decoration: cmsField('Contenido'), maxLines: 6),
-                  TextField(controller: category, decoration: cmsField('Categoría')),
-                  TextField(controller: author, decoration: cmsField('Autor')),
-                  TextField(controller: publishedAt, decoration: cmsField('Fecha (AAAA-MM-DD)')),
-                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
-                  MediaPickerField(
-                    api: widget.api,
-                    label: 'Imagen de portada',
-                    mediaId: coverId,
-                    previewUrl: coverUrl,
-                    onChanged: (id, url) => setDlg(() {
-                      coverId = id;
-                      coverUrl = url;
-                    }),
-                  ),
-                  SwitchListTile(title: const Text('Publicada'), value: published, onChanged: (v) => setDlg(() => published = v)),
-                  SwitchListTile(title: const Text('Destacada'), value: featured, onChanged: (v) => setDlg(() => featured = v)),
-                ],
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: title,
+                      decoration: cmsField('Título', required: true),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Indique el título.' : null,
+                    ),
+                    TextFormField(controller: slug, decoration: cmsField('Slug (opcional)')),
+                    TextFormField(controller: excerpt, decoration: cmsField('Resumen'), maxLines: 2),
+                    TextFormField(controller: body, decoration: cmsField('Contenido'), maxLines: 6),
+                    TextFormField(controller: category, decoration: cmsField('Categoría')),
+                    TextFormField(controller: author, decoration: cmsField('Autor')),
+                    AppDatePickerField(
+                      initialValue: publishedDate,
+                      onChanged: (d) => setDlg(() => publishedDate = d ?? publishedDate),
+                      label: 'Fecha de publicación',
+                      required: true,
+                    ),
+                    TextFormField(controller: video, decoration: cmsField('YouTube (opcional)')),
+                    MediaPickerField(
+                      api: widget.api,
+                      label: 'Imagen de portada',
+                      mediaId: coverId,
+                      previewUrl: coverUrl,
+                      onChanged: (id, url) => setDlg(() {
+                        coverId = id;
+                        coverUrl = url;
+                      }),
+                    ),
+                    SwitchListTile(title: const Text('Publicada'), value: published, onChanged: (v) => setDlg(() => published = v)),
+                    SwitchListTile(title: const Text('Destacada'), value: featured, onChanged: (v) => setDlg(() => featured = v)),
+                  ],
+                ),
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () {
-                final ytErr = YoutubeUtil.validate(video.text);
-                if (ytErr != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ytErr)));
-                  return;
-                }
-                Navigator.pop(context, true);
-              },
-              child: const Text('Guardar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      final ytErr = YoutubeUtil.validate(video.text);
+                      if (ytErr != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ytErr)));
+                        return;
+                      }
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Noticia creada.' : 'Noticia actualizada.',
+                        action: () => widget.api.saveNews({
+                          'title': title.text.trim(),
+                          'slug': slug.text.trim().isEmpty ? null : slug.text.trim(),
+                          'excerpt': excerpt.text.trim(),
+                          'body': body.text.trim(),
+                          'category': category.text.trim(),
+                          'author': author.text.trim(),
+                          'published_at': formatApiDateOnly(publishedDate),
+                          'cover_media_id': coverId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                          'featured': featured,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
             ),
           ],
         ),
       ),
     );
-    if (saved != true) return;
-    final payload = {
-      'title': title.text.trim(),
-      'slug': slug.text.trim().isEmpty ? null : slug.text.trim(),
-      'excerpt': excerpt.text.trim(),
-      'body': body.text.trim(),
-      'category': category.text.trim(),
-      'author': author.text.trim(),
-      'published_at': publishedAt.text.trim(),
-      'cover_media_id': coverId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-      'featured': featured,
-    };
-    await widget.api.saveNews(payload, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -193,56 +224,119 @@ class _EventsCmsPageState extends State<EventsCmsPage> {
     final title = TextEditingController(text: existing?['title'] as String? ?? '');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
     final location = TextEditingController(text: existing?['location'] as String? ?? '');
-    final starts = TextEditingController(text: existing?['starts_at'] as String? ?? '');
-    final ends = TextEditingController(text: existing?['ends_at'] as String? ?? '');
     final video = TextEditingController(text: existing?['video_url'] as String? ?? '');
     var published = existing?['is_published'] == true;
     var featured = existing?['featured'] == true;
+    var starts = LaPazDateTime.fromApi(existing?['starts_at'] as String?) ?? LaPazDateTime(DateTime.now(), 9, 0);
+    LaPazDateTime? ends = LaPazDateTime.fromApi(existing?['ends_at'] as String?);
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
-    final ok = await showDialog<bool>(
+    final formKey = GlobalKey<FormState>();
+    var saving = false;
+
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo evento' : 'Editar evento'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: title, decoration: cmsField('Título')),
-                  TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 4),
-                  TextField(controller: location, decoration: cmsField('Lugar')),
-                  TextField(controller: starts, decoration: cmsField('Inicio (ISO 8601)')),
-                  TextField(controller: ends, decoration: cmsField('Fin (opcional)')),
-                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
-                  MediaPickerField(api: widget.api, label: 'Imagen', mediaId: mediaId, previewUrl: mediaUrl, onChanged: (id, url) => setDlg(() { mediaId = id; mediaUrl = url; })),
-                  SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
-                  SwitchListTile(title: const Text('Destacado'), value: featured, onChanged: (v) => setDlg(() => featured = v)),
-                ],
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: title,
+                      decoration: cmsField('Título', required: true),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Indique el título.' : null,
+                    ),
+                    TextFormField(controller: description, decoration: cmsField('Descripción'), maxLines: 4),
+                    TextFormField(controller: location, decoration: cmsField('Lugar')),
+                    AppDateTimePickerField(
+                      initialValue: starts,
+                      onChanged: (v) => setDlg(() => starts = v ?? starts),
+                      dateLabel: 'Fecha de inicio',
+                      required: true,
+                    ),
+                    AppDateTimePickerField(
+                      initialValue: ends,
+                      onChanged: (v) => setDlg(() => ends = v),
+                      dateLabel: 'Fecha de fin (opcional)',
+                      required: false,
+                      allowClear: true,
+                    ),
+                    TextFormField(controller: video, decoration: cmsField('YouTube (opcional)')),
+                    MediaPickerField(
+                      api: widget.api,
+                      label: 'Imagen',
+                      mediaId: mediaId,
+                      previewUrl: mediaUrl,
+                      onChanged: (id, url) => setDlg(() {
+                        mediaId = id;
+                        mediaUrl = url;
+                      }),
+                    ),
+                    SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
+                    SwitchListTile(title: const Text('Destacado'), value: featured, onChanged: (v) => setDlg(() => featured = v)),
+                  ],
+                ),
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, YoutubeUtil.validate(video.text) == null), child: const Text('Guardar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      if (YoutubeUtil.validate(video.text) != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('URL de YouTube inválida.')));
+                        return;
+                      }
+                      final endValue = ends;
+                      if (endValue != null) {
+                        final startDt = DateTime(starts.date.year, starts.date.month, starts.date.day, starts.hour, starts.minute);
+                        final endDt = DateTime(endValue.date.year, endValue.date.month, endValue.date.day, endValue.hour, endValue.minute);
+                        if (endDt.isBefore(startDt)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('La fecha de fin debe ser posterior al inicio.')),
+                          );
+                          return;
+                        }
+                      }
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Evento creado.' : 'Evento actualizado.',
+                        action: () => widget.api.saveEvent({
+                          'title': title.text.trim(),
+                          'description': description.text.trim(),
+                          'location': location.text.trim(),
+                          'starts_at': starts.toApi(),
+                          'ends_at': ends?.toApi(),
+                          'media_id': mediaId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_published': published,
+                          'featured': featured,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
+            ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveEvent({
-      'title': title.text.trim(),
-      'description': description.text.trim(),
-      'location': location.text.trim(),
-      'starts_at': starts.text.trim(),
-      'ends_at': ends.text.trim().isEmpty ? null : ends.text.trim(),
-      'media_id': mediaId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_published': published,
-      'featured': featured,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -293,34 +387,54 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
     final president = TextEditingController(text: settings['president_name'] as String? ?? '');
     final schedule = TextEditingController(text: settings['session_schedule'] as String? ?? '');
     final info = TextEditingController(text: settings['supplementary_info'] as String? ?? '');
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Configuración del Concejo'),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: president, decoration: cmsField('Presidente/a')),
-              TextField(controller: schedule, decoration: cmsField('Calendario de sesiones'), maxLines: 3),
-              TextField(controller: info, decoration: cmsField('Información institucional'), maxLines: 4),
-            ],
+      builder: (dlgContext) => StatefulBuilder(
+        builder: (context, setDlg) => AlertDialog(
+          title: const Text('Configuración del Concejo'),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: president, decoration: cmsField('Presidente/a')),
+                TextField(controller: schedule, decoration: cmsField('Calendario de sesiones'), maxLines: 3),
+                TextField(controller: info, decoration: cmsField('Información institucional'), maxLines: 4),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: 'Configuración guardada.',
+                        action: () => widget.api.saveCouncilSettings({
+                          'president_name': president.text.trim(),
+                          'session_schedule': schedule.text.trim(),
+                          'supplementary_info': info.text.trim(),
+                        }),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
-        ],
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveCouncilSettings({
-      'president_name': president.text.trim(),
-      'session_schedule': schedule.text.trim(),
-      'supplementary_info': info.text.trim(),
-    });
-    await _load();
   }
 
   Future<void> _memberDialog({Map? existing}) async {
@@ -335,9 +449,10 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
     var active = existing?['is_active'] != false;
     String? photoId = (existing?['photo'] as Map?)?['id'] as String?;
     String? photoUrl = (existing?['photo'] as Map?)?['url'] as String?;
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo concejal' : 'Editar concejal'),
           content: SizedBox(
@@ -360,26 +475,52 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, YoutubeUtil.validate(video.text) == null), child: const Text('Guardar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (name.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el nombre.')));
+                        return;
+                      }
+                      final ytErr = YoutubeUtil.validate(video.text);
+                      if (ytErr != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ytErr)));
+                        return;
+                      }
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Concejal creado.' : 'Concejal actualizado.',
+                        action: () => widget.api.saveCouncilMember({
+                          'name': name.text.trim(),
+                          'role': role.text.trim(),
+                          'block': block.text.trim(),
+                          'commission': commission.text.trim(),
+                          'description': description.text.trim(),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'photo_media_id': photoId,
+                          'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
+                          'is_active': active,
+                          'is_published': published,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
+            ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveCouncilMember({
-      'name': name.text.trim(),
-      'role': role.text.trim(),
-      'block': block.text.trim(),
-      'commission': commission.text.trim(),
-      'description': description.text.trim(),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'photo_media_id': photoId,
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'is_active': active,
-      'is_published': published,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
@@ -407,6 +548,10 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
                         onEdit: (m) => _memberDialog(existing: m),
                         onToggle: (m) async {
                           await widget.api.councilMemberAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
+                          await _load();
+                        },
+                        onReorder: (sorted) async {
+                          await widget.api.reorderCouncilMembers(sorted.map((e) => e['id'] as String).toList());
                           await _load();
                         },
                       ),
@@ -543,9 +688,10 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
     final unit = TextEditingController(text: existing?['unit'] as String? ?? '');
     final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
     var active = existing?['is_active'] != false;
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo indicador' : 'Editar indicador'),
           content: Column(
@@ -560,31 +706,65 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (label.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique la etiqueta.')));
+                        return;
+                      }
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Indicador creado.' : 'Indicador actualizado.',
+                        action: () => widget.api.saveSiteStat({
+                          'stat_key': key.text.trim().isEmpty ? null : key.text.trim(),
+                          'label': label.text.trim(),
+                          'value': value.text.trim(),
+                          'unit': unit.text.trim(),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'is_active': active,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
+            ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveSiteStat({
-      'stat_key': key.text.trim().isEmpty ? null : key.text.trim(),
-      'label': label.text.trim(),
-      'value': value.text.trim(),
-      'unit': unit.text.trim(),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'is_active': active,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    return CmsScaffold(title: 'Indicadores', onNew: () => _dialog(), child: CmsSimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
-      await widget.api.siteStatAction(m['id'] as String, m['is_active'] == false ? 'activate' : 'deactivate');
-      await _load();
-    }));
+    return CmsScaffold(
+      title: 'Indicadores',
+      onNew: () => _dialog(),
+      child: CmsSimpleList(
+        items: items,
+        onEdit: (m) => _dialog(existing: m),
+        onToggle: (m) async {
+          await widget.api.siteStatAction(m['id'] as String, m['is_active'] == false ? 'activate' : 'deactivate');
+          await _load();
+        },
+        onReorder: (sorted) async {
+          await widget.api.reorderSiteStats(sorted.map((e) => e['id'] as String).toList());
+          await _load();
+        },
+        subtitleFor: (m) => 'Orden ${m['display_order']} · ${m['is_active'] == true ? 'Activo' : 'Inactivo'}',
+      ),
+    );
   }
 }
 
@@ -642,9 +822,10 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
     var published = existing?['is_published'] == true;
     var openNewTab = existing?['open_in_new_tab'] == true || (existing == null && section == 'correspondence_query');
-    final ok = await showDialog<bool>(
+    var saving = false;
+    await showDialog<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
+      builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo enlace' : 'Editar enlace'),
           content: SingleChildScrollView(
@@ -680,34 +861,90 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
           ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (label.text.trim().isEmpty || href.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique título y URL.')));
+                        return;
+                      }
+                      setDlg(() => saving = true);
+                      final ok = await runCmsSave(
+                        context,
+                        successMessage: existing == null ? 'Enlace creado.' : 'Enlace actualizado.',
+                        action: () => widget.api.saveEditorialLink({
+                          'section': section,
+                          'label': label.text.trim(),
+                          'href': href.text.trim(),
+                          'description': description.text.trim(),
+                          'icon': icon.text.trim(),
+                          'display_order': int.tryParse(order.text) ?? 0,
+                          'open_in_new_tab': openNewTab,
+                          'is_published': published,
+                          'is_active': true,
+                        }, id: existing?['id'] as String?),
+                      );
+                      if (ok && dlgContext.mounted) {
+                        Navigator.pop(dlgContext);
+                        await _load();
+                      } else if (context.mounted) {
+                        setDlg(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Guardar'),
+            ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    await widget.api.saveEditorialLink({
-      'section': section,
-      'label': label.text.trim(),
-      'href': href.text.trim(),
-      'description': description.text.trim(),
-      'icon': icon.text.trim(),
-      'display_order': int.tryParse(order.text) ?? 0,
-      'open_in_new_tab': openNewTab,
-      'is_published': published,
-      'is_active': true,
-    }, id: existing?['id'] as String?);
-    await _load();
   }
+
+  List<Map> _itemsInSection(String section) =>
+      items.map((e) => Map<String, dynamic>.from(e as Map)).where((m) => (m['section'] as String?) == section).toList();
 
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    return CmsScaffold(title: 'Enlaces editoriales', onNew: () => _dialog(), child: CmsSimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
-      await widget.api.editorialLinkAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
-      await _load();
-    }));
+  return CmsScaffold(
+      title: 'Enlaces editoriales',
+      onNew: () => _dialog(),
+      child: ListView(
+        children: [
+          for (final section in _sections) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(_sectionLabel(section), style: Theme.of(context).textTheme.titleSmall),
+            ),
+            if (_itemsInSection(section).isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('No hay enlaces en esta sección.'),
+              )
+            else
+              CmsSimpleList(
+                shrinkWrap: true,
+                items: _itemsInSection(section),
+                onEdit: (m) => _dialog(existing: m),
+                onToggle: (m) async {
+                  await widget.api.editorialLinkAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
+                  await _load();
+                },
+                onReorder: (sorted) async {
+                  await widget.api.reorderEditorialLinks(section, sorted.map((e) => e['id'] as String).toList());
+                  await _load();
+                },
+                subtitleFor: (m) =>
+                    '${m['is_published'] == true ? 'Publicado' : 'Borrador'} · Orden ${m['display_order']}',
+              ),
+            const SizedBox(height: 16),
+          ],
+        ],
+      ),
+    );
   }
 }
 

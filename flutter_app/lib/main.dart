@@ -5,6 +5,7 @@ import 'dart:html' as html;
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gestion_api/gestion_api.dart';
@@ -13,8 +14,11 @@ import 'package:gestion_repository/gestion_repository.dart';
 import 'core/util/form/controllers/controllers.dart';
 import 'core/util/form/validator_field/valid.dart';
 import 'core/util/form/validator_field/validator_field.dart';
+import 'core/datetime/la_paz_datetime.dart';
 import 'core/util/gaceta_date.dart';
+import 'shared/widgets/form/app_date_picker_field.dart';
 import 'shared/widgets/form/app_text_field.dart';
+import 'cms/cms_save.dart';
 import 'cms/editorial_cms_pages.dart';
 import 'cms/structured_cms_pages.dart';
 
@@ -84,6 +88,13 @@ class GestionApp extends StatelessWidget {
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'Sipe Sipe Gestión',
+            locale: const Locale('es', 'BO'),
+            supportedLocales: const [Locale('es', 'BO'), Locale('es')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             theme: ThemeData(
               colorScheme: ColorScheme.fromSeed(
                   seedColor: const Color(0xff40902f),
@@ -322,6 +333,7 @@ abstract class AdminPageState<T extends StatefulWidget> extends State<T> {
   bool loading = true;
   String? error;
   GestionRepository get repository => context.read<GestionRepository>();
+  GestionApi get api => getIt<GestionApi>();
   Widget busyOrError() => Center(
       child: error == null ? const CircularProgressIndicator() : Text(error!));
   Future<void> run(Future<void> Function() action) async {
@@ -742,6 +754,7 @@ class _InstitutionalPageState extends AdminPageState<InstitutionalPage> {
                                 ? (unit) => _unitDialog(existing: unit)
                                 : null,
                             onToggle: canManageUnits ? _toggleUnit : null,
+                            onMove: canManageUnits ? _moveUnit : null,
                           ),
                       ],
                     ])),
@@ -761,6 +774,20 @@ class _InstitutionalPageState extends AdminPageState<InstitutionalPage> {
     if (mounted && error == null) {
       _showMessage('Información institucional guardada.');
     }
+  }
+
+  Future<void> _moveUnit(int index, int delta) async {
+    final next = index + delta;
+    if (next < 0 || next >= units.length) return;
+    final sorted = units.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final row = sorted.removeAt(index);
+    sorted.insert(next, row);
+    final ok = await runCmsSave(
+      context,
+      successMessage: 'Orden actualizado.',
+      action: () => api.reorderOrganizationalUnits(sorted.map((e) => e['id'] as String).toList()),
+    );
+    if (ok) await _loadUnits();
   }
 
   Future<void> _toggleUnit(Map unit) async {
@@ -872,12 +899,14 @@ class _OrganizationalUnitsSection extends StatelessWidget {
     required this.onCreate,
     required this.onEdit,
     required this.onToggle,
+    this.onMove,
   });
 
   final List<dynamic> units;
   final VoidCallback? onCreate;
   final ValueChanged<Map>? onEdit;
   final ValueChanged<Map>? onToggle;
+  final void Function(int index, int delta)? onMove;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -907,8 +936,9 @@ class _OrganizationalUnitsSection extends StatelessWidget {
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text('No hay unidades organizacionales registradas.'))
           else
-            ...units.map((dynamic item) {
-              final unit = item as Map;
+            ...units.asMap().entries.map((entry) {
+              final i = entry.key;
+              final unit = entry.value as Map;
               final active = unit['is_active'] == true;
               return ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -918,6 +948,18 @@ class _OrganizationalUnitsSection extends StatelessWidget {
                 trailing: Wrap(
                   spacing: 8,
                   children: [
+                    if (onMove != null) ...[
+                      IconButton(
+                        icon: const Icon(Icons.arrow_upward),
+                        tooltip: 'Subir',
+                        onPressed: i == 0 ? null : () => onMove!(i, -1),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.arrow_downward),
+                        tooltip: 'Bajar',
+                        onPressed: i >= units.length - 1 ? null : () => onMove!(i, 1),
+                      ),
+                    ],
                     Text(active ? 'Activa' : 'Inactiva'),
                     if (onEdit != null)
                       IconButton(
@@ -986,11 +1028,38 @@ class _ValuesPageState extends AdminPageState<ValuesPage> {
                       return ListTile(
                           title: Text(item['value'] as String),
                           subtitle: Text('Orden: ${item['sort_order']}'),
-                          trailing: Text(item['is_active'] == true
-                              ? 'Activo'
-                              : 'Inactivo'));
+                          trailing: Wrap(
+                            spacing: 4,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.arrow_upward),
+                                tooltip: 'Subir',
+                                onPressed: i == 0 ? null : () => _moveValue(i, -1),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.arrow_downward),
+                                tooltip: 'Bajar',
+                                onPressed: i >= items.length - 1 ? null : () => _moveValue(i, 1),
+                              ),
+                              Text(item['is_active'] == true ? 'Activo' : 'Inactivo'),
+                            ],
+                          ));
                     }))
           ]));
+  Future<void> _moveValue(int index, int delta) async {
+    final next = index + delta;
+    if (next < 0 || next >= items.length) return;
+    final sorted = items.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final row = sorted.removeAt(index);
+    sorted.insert(next, row);
+    final ok = await runCmsSave(
+      context,
+      successMessage: 'Orden actualizado.',
+      action: () => api.reorderInstitutionalValues(sorted.map((e) => e['id'] as String).toList()),
+    );
+    if (ok) await _load();
+  }
+
   Future<void> _dialog() async {
     final controller = ControllerFieldPro();
     final formKey = GlobalKey<FormState>();
@@ -1087,6 +1156,16 @@ class _AuthoritiesPageState extends AdminPageState<AuthoritiesPage> {
                           trailing: Wrap(
                             spacing: 8,
                             children: [
+                              IconButton(
+                                icon: const Icon(Icons.arrow_upward),
+                                tooltip: 'Subir',
+                                onPressed: i == 0 ? null : () => _moveAuthority(i, -1),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.arrow_downward),
+                                tooltip: 'Bajar',
+                                onPressed: i >= items.length - 1 ? null : () => _moveAuthority(i, 1),
+                              ),
                               Text(published ? 'Publicada' : 'Borrador'),
                               Text(active ? 'Activa' : 'Inactiva'),
                               IconButton(
@@ -1112,6 +1191,20 @@ class _AuthoritiesPageState extends AdminPageState<AuthoritiesPage> {
       if (!result.isSuccess) throw result.failure!.message;
       await _load();
     });
+  }
+
+  Future<void> _moveAuthority(int index, int delta) async {
+    final next = index + delta;
+    if (next < 0 || next >= items.length) return;
+    final sorted = items.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final row = sorted.removeAt(index);
+    sorted.insert(next, row);
+    final ok = await runCmsSave(
+      context,
+      successMessage: 'Orden actualizado.',
+      action: () => api.reorderAuthorities(sorted.map((e) => e['id'] as String).toList()),
+    );
+    if (ok) await _load();
   }
 
   Future<void> _dialog({Map? existing}) async {
@@ -1521,9 +1614,9 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
     final number = ControllerFieldPro(),
         title = ControllerFieldPro(),
         description = ControllerFieldPro(),
-        publishedAt = ControllerFieldPro(),
         emitterLabel = ControllerFieldPro();
     final formKey = GlobalKey<FormState>();
+    var publishedDate = parseApiDateOnly(initialPublishedAt(existing)) ?? DateTime.now();
     String? category = existing?['category_id'] as String? ??
         categories.first['id'] as String?;
     final existingEmitter = existing?['emitter'] as Map?;
@@ -1541,7 +1634,6 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
       title.setValue(existing['title'] as String? ?? '');
       description.setValue(existing['description'] as String? ?? '');
     }
-    publishedAt.setValue(initialPublishedAt(existing));
     await showDialog(
         context: context,
         builder: (_) => StatefulBuilder(
@@ -1634,12 +1726,12 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
                                               error:
                                                   'Indique el nombre del emisor.'),
                                         ]),
-                                  AppTextField(
-                                      controller: publishedAt,
-                                      label: 'Fecha de publicación',
-                                      helperText: 'Formato AAAA-MM-DD',
-                                      maxLength: 10,
-                                      validators: [IsoDateValid()]),
+                                  AppDatePickerField(
+                                    initialValue: publishedDate,
+                                    onChanged: (d) => refresh(() => publishedDate = d ?? publishedDate),
+                                    label: 'Fecha de publicación',
+                                    required: true,
+                                  ),
                                   if (currentPdf != null && file == null)
                                     Align(
                                         alignment: Alignment.centerLeft,
@@ -1676,11 +1768,10 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
                                   if (!formKey.currentState!.validate()) {
                                     return;
                                   }
-                                  final dateValue =
-                                      publishedAt.getValue().trim();
+                                  final dateValue = formatApiDateOnly(publishedDate);
                                   final data = FormData.fromMap({
                                     'category_id': category,
-                                    'number': number.getValue(),
+                                    'number': number.getValue().trim(),
                                     'title': title.getValue(),
                                     'description': description.getValue(),
                                     'published_at': dateValue,
@@ -1724,7 +1815,6 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
     number.dispose();
     title.dispose();
     description.dispose();
-    publishedAt.dispose();
     emitterLabel.dispose();
   }
 

@@ -117,6 +117,25 @@ class IsoDateValid extends AbstractValid {
   }
 }
 
+/// Entero mayor o igual a cero.
+class NonNegativeIntValid extends AbstractValid {
+  NonNegativeIntValid({this.error, this.optional = false});
+
+  final String? error;
+  final bool optional;
+
+  @override
+  String? valid(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return optional ? null : (error ?? 'Campo requerido');
+    final parsed = int.tryParse(text);
+    if (parsed == null || parsed < 0) {
+      return error ?? 'Ingrese un número entero mayor o igual a 0.';
+    }
+    return null;
+  }
+}
+
 /// Valor numérico entero.
 class NumericValid extends AbstractValid {
   NumericValid({this.error});

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
+export 'api_error_message.dart';
+
 import 'src/core/network/auth_interceptor.dart';
 import 'src/core/network/auth_refresh_coordinator.dart';
 import 'src/core/network/auth_refresh_interceptor.dart';
@@ -371,8 +373,60 @@ class GestionApi {
 
   Future<void> markContactRead(String id) async => _main.post('/api/admin/contact-messages/$id/read');
 
-  Map<String, dynamic> _map(Response<dynamic> response) =>
-      Map<String, dynamic>.from(response.data as Map);
-  List<dynamic> _list(Response<dynamic> response) =>
-      List<dynamic>.from(response.data as List);
+  Future<void> reorderGallery(List<String> ids) async =>
+      _main.put('/api/admin/gallery/reorder', data: {'ids': ids});
+  Future<void> reorderProcedures(List<String> ids) async =>
+      _main.put('/api/admin/procedures/reorder', data: {'ids': ids});
+  Future<void> reorderTourism(List<String> ids) async =>
+      _main.put('/api/admin/tourism/reorder', data: {'ids': ids});
+  Future<void> reorderTransparency(List<String> ids) async =>
+      _main.put('/api/admin/transparency/reorder', data: {'ids': ids});
+  Future<void> reorderSiteStats(List<String> ids) async =>
+      _main.put('/api/admin/site-stats/reorder', data: {'ids': ids});
+  Future<void> reorderCouncilMembers(List<String> ids) async =>
+      _main.put('/api/admin/council/members/reorder', data: {'ids': ids});
+  Future<void> reorderEditorialLinks(String section, List<String> ids) async =>
+      _main.put('/api/admin/editorial-links/reorder', data: {'section': section, 'ids': ids});
+  Future<void> reorderInstitutionalValues(List<String> ids) async =>
+      _main.put('/api/admin/institutional/values/reorder', data: {'ids': ids});
+  Future<void> reorderGacetaCategories(List<String> ids) async =>
+      _main.put('/api/admin/gaceta/categories/reorder', data: {'ids': ids});
+  Future<void> reorderOrganizationalUnits(List<String> ids) async {
+    final items = ids
+        .asMap()
+        .entries
+        .map((e) => {'id': e.value, 'display_order': e.key})
+        .toList();
+    await _main.put('/api/admin/organizational-units/reorder', data: {'items': items});
+  }
+
+  Future<void> reorderAuthorities(List<String> ids) async {
+    final items = ids
+        .asMap()
+        .entries
+        .map((e) => {'id': e.value, 'display_order': e.key})
+        .toList();
+    await _main.put('/api/admin/authorities/reorder', data: {'items': items});
+  }
+
+  void _ensureOk(Response<dynamic> response) {
+    final code = response.statusCode ?? 0;
+    if (code >= 400) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        type: DioExceptionType.badResponse,
+      );
+    }
+  }
+
+  Map<String, dynamic> _map(Response<dynamic> response) {
+    _ensureOk(response);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  List<dynamic> _list(Response<dynamic> response) {
+    _ensureOk(response);
+    return List<dynamic>.from(response.data as List);
+  }
 }
