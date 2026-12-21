@@ -20,10 +20,11 @@ final getIt = GetIt.instance;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  getIt.registerSingleton<GestionApi>(GestionApi());
-  getIt.registerSingleton<GestionRepository>(
-      GestionRepository(getIt<GestionApi>()));
-  runApp(const GestionApp());
+  final api = GestionApi();
+  final repository = GestionRepository(api);
+  getIt.registerSingleton<GestionApi>(api);
+  getIt.registerSingleton<GestionRepository>(repository);
+  runApp(GestionApp(repository: repository, api: api));
 }
 
 class SessionCubit extends Cubit<Map<String, dynamic>?> {
@@ -37,26 +38,47 @@ class SessionCubit extends Cubit<Map<String, dynamic>?> {
     return null;
   }
 
+  /// Restaura la sesión con la cookie HttpOnly del refresh token.
+  ///
+  /// La renovación es transparente: si el access token expiró, el
+  /// interceptor lo refresca y reintenta la petición una sola vez.
   Future<void> restore() async {
-    if (await repository.refresh()) {
-      final result = await repository.me();
-      if (result.isSuccess) emit(result.value);
-    }
+    final restored = await repository.restore();
+    if (!restored) return;
+    final result = await repository.me();
+    if (result.isSuccess) emit(result.value);
   }
 
   Future<void> logout() async {
-    await repository.api.logout();
+    await repository.logout();
     emit(null);
+  }
+
+  /// Callback del cliente: la sesión terminó (el refresh falló).
+  void onSessionEnded() {
+    if (!isClosed) emit(null);
   }
 }
 
 class GestionApp extends StatelessWidget {
-  const GestionApp({super.key});
+  const GestionApp({
+    required this.repository,
+    required this.api,
+    super.key,
+  });
+
+  final GestionRepository repository;
+  final GestionApi api;
+
   @override
   Widget build(BuildContext context) => RepositoryProvider.value(
-        value: getIt<GestionRepository>(),
+        value: repository,
         child: BlocProvider(
-          create: (_) => SessionCubit(getIt<GestionRepository>())..restore(),
+          create: (_) {
+            final cubit = SessionCubit(repository)..restore();
+            api.onSessionEnded = cubit.onSessionEnded;
+            return cubit;
+          },
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'Sipe Sipe Gestión',
@@ -1063,12 +1085,12 @@ class _AuthoritiesPageState extends AdminPageState<AuthoritiesPage> {
                                   icon: const Icon(Icons.edit_outlined),
                                   onPressed: () => _dialog(existing: item)),
                               IconButton(
-                                  tooltip: published ? 'Despublicar' : 'Publicar',
+                                  tooltip:
+                                      published ? 'Despublicar' : 'Publicar',
                                   icon: Icon(published
                                       ? Icons.visibility_off_outlined
                                       : Icons.visibility_outlined),
-                                  onPressed: () => _toggle(
-                                      item['id'] as String,
+                                  onPressed: () => _toggle(item['id'] as String,
                                       published ? 'unpublish' : 'publish')),
                             ],
                           ));
@@ -1090,7 +1112,8 @@ class _AuthoritiesPageState extends AdminPageState<AuthoritiesPage> {
     final description = ControllerFieldPro();
     final order = ControllerFieldPro();
     name.setValue(existing?['name'] as String? ?? '');
-    professionalTitle.setValue(existing?['professional_title'] as String? ?? '');
+    professionalTitle
+        .setValue(existing?['professional_title'] as String? ?? '');
     position.setValue(existing?['position'] as String? ?? '');
     description.setValue(existing?['description'] as String? ?? '');
     order.setValue('${existing?['display_order'] ?? items.length}');

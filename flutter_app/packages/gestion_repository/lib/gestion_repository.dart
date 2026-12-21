@@ -9,7 +9,15 @@ class GestionRepository {
           String username, String password) async =>
       _run(() => api.login(username, password));
   Future<Result<Map<String, dynamic>>> me() async => _run(api.me);
-  Future<bool> refresh() => api.refresh();
+
+  /// Restaura la sesión con la cookie de refresco.
+  ///
+  /// Devuelve true si se obtuvo un access token válido. La renovación es
+  /// single-flight: varias llamadas simultáneas disparan un único refresco.
+  Future<bool> restore() => api.restore();
+
+  /// Cierra sesión en el servidor y descarta el token local.
+  Future<Result<void>> logout() async => _run(api.logout);
   Future<Result<Map<String, dynamic>?>> mayor() async => _run(api.mayor);
   Future<Result<Map<String, dynamic>>> saveMayor(
           {String? id,
