@@ -3,7 +3,9 @@ import 'package:gestion_api/gestion_api.dart';
 
 import 'package:sipe_sipe_gestion/core/datetime/la_paz_datetime.dart';
 
+import 'council_roles.dart' show councilRolePresets, correspondenceQueryHref;
 import 'cms_common.dart';
+import 'cms_form_helpers.dart';
 import 'cms_save.dart';
 import 'media_picker_field.dart';
 import 'youtube_util.dart';
@@ -392,7 +394,6 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
   }
 
   Future<void> _saveSettings() async {
-    final president = TextEditingController(text: settings['president_name'] as String? ?? '');
     final schedule = TextEditingController(text: settings['session_schedule'] as String? ?? '');
     final info = TextEditingController(text: settings['supplementary_info'] as String? ?? '');
     var saving = false;
@@ -405,9 +406,15 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
             width: 480,
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(controller: president, decoration: cmsField('Presidente/a')),
+                Text(
+                  'La presidencia, vicepresidencia y secretaría se definen en el cargo de cada miembro publicado.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                cmsFieldGap,
                 TextField(controller: schedule, decoration: cmsField('Calendario de sesiones'), maxLines: 3),
+                cmsFieldGap,
                 TextField(controller: info, decoration: cmsField('Información institucional'), maxLines: 4),
               ],
             ),
@@ -423,7 +430,7 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
                         context,
                         successMessage: 'Configuración guardada.',
                         action: () => widget.api.saveCouncilSettings({
-                          'president_name': president.text.trim(),
+                          'president_name': settings['president_name'] ?? '',
                           'session_schedule': schedule.text.trim(),
                           'supplementary_info': info.text.trim(),
                         }),
@@ -447,7 +454,8 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
 
   Future<void> _memberDialog({Map? existing}) async {
     final name = TextEditingController(text: existing?['name'] as String? ?? '');
-    final role = TextEditingController(text: existing?['role'] as String? ?? '');
+    final role = TextEditingController(text: existing?['role'] as String? ?? 'Concejal/a');
+    var rolePreset = councilRolePresets.contains(role.text) ? role.text : councilRolePresets.last;
     final block = TextEditingController(text: existing?['block'] as String? ?? '');
     final commission = TextEditingController(text: existing?['commission'] as String? ?? '');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
@@ -457,6 +465,7 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
     var active = existing?['is_active'] != false;
     String? photoId = (existing?['photo'] as Map?)?['id'] as String?;
     String? photoUrl = (existing?['photo'] as Map?)?['url'] as String?;
+    final memberFormKey = GlobalKey<FormState>();
     var saving = false;
     await showDialog<void>(
       context: context,
@@ -466,19 +475,53 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: name, decoration: cmsField('Nombre')),
-                  TextField(controller: role, decoration: cmsField('Cargo')),
-                  TextField(controller: block, decoration: cmsField('Bancada / bloque')),
-                  TextField(controller: commission, decoration: cmsField('Comisión')),
-                  TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 3),
-                  TextField(controller: order, decoration: cmsField('Orden')),
+              child: Form(
+                key: memberFormKey,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: name,
+                      decoration: cmsField('Nombre completo', required: true),
+                      validator: (v) => cmsRequiredText(v, message: 'Indique el nombre.'),
+                    ),
+                    cmsFieldGap,
+                    DropdownButtonFormField<String>(
+                      value: rolePreset,
+                      decoration: cmsField('Cargo institucional', required: true),
+                      items: councilRolePresets
+                          .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                          .toList(),
+                      onChanged: (v) => setDlg(() {
+                        rolePreset = v ?? rolePreset;
+                        role.text = v ?? role.text;
+                      }),
+                    ),
+                    cmsFieldGap,
+                    TextFormField(
+                      controller: role,
+                      decoration: cmsField('Texto del cargo (visible en web)', required: true),
+                      validator: (v) => cmsRequiredText(v, message: 'Indique el cargo.'),
+                    ),
+                    cmsFieldGap,
+                    TextFormField(controller: block, decoration: cmsField('Bancada / bloque')),
+                    cmsFieldGap,
+                    TextFormField(controller: commission, decoration: cmsField('Comisión')),
+                    cmsFieldGap,
+                    TextFormField(controller: description, decoration: cmsField('Descripción'), maxLines: 3),
+                    cmsFieldGap,
+                    TextFormField(
+                      controller: order,
+                      decoration: cmsField('Orden'),
+                      keyboardType: TextInputType.number,
+                      validator: cmsNonNegativeInt,
+                    ),
+                    cmsFieldGap,
                   TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(api: widget.api, label: 'Foto', mediaId: photoId, previewUrl: photoUrl, onChanged: (id, url) => setDlg(() { photoId = id; photoUrl = url; })),
                   SwitchListTile(title: const Text('Activo'), value: active, onChanged: (v) => setDlg(() => active = v)),
-                  SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
-                ],
+                    SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -488,10 +531,7 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
               onPressed: saving
                   ? null
                   : () async {
-                      if (name.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el nombre.')));
-                        return;
-                      }
+                      if (!memberFormKey.currentState!.validate()) return;
                       final ytErr = YoutubeUtil.validate(video.text);
                       if (ytErr != null) {
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ytErr)));
@@ -572,8 +612,6 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Presidente/a: ${settings['president_name'] ?? ''}'),
-                    const SizedBox(height: 8),
                     Text(settings['session_schedule'] as String? ?? ''),
                     const SizedBox(height: 8),
                     Text(settings['supplementary_info'] as String? ?? ''),
@@ -696,22 +734,54 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
     final unit = TextEditingController(text: existing?['unit'] as String? ?? '');
     final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
     var active = existing?['is_active'] != false;
+    final formKey = GlobalKey<FormState>();
     var saving = false;
     await showDialog<void>(
       context: context,
       builder: (dlgContext) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo indicador' : 'Editar indicador'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: key, decoration: cmsField('Clave (ej. communities)')),
-              TextField(controller: label, decoration: cmsField('Etiqueta')),
-              TextField(controller: value, decoration: cmsField('Valor')),
-              TextField(controller: unit, decoration: cmsField('Unidad')),
-              TextField(controller: order, decoration: cmsField('Orden')),
-              SwitchListTile(title: const Text('Activo'), value: active, onChanged: (v) => setDlg(() => active = v)),
-            ],
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: key,
+                    decoration: cmsField('Clave (ej. communities)'),
+                    validator: (v) => cmsMaxLength(v, 80),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: label,
+                    decoration: cmsField('Etiqueta', required: true),
+                    validator: (v) => cmsRequiredText(v, message: 'Indique la etiqueta.'),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: value,
+                    decoration: cmsField('Valor', required: true),
+                    validator: (v) => cmsRequiredText(v, message: 'Indique el valor.'),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: unit,
+                    decoration: cmsField('Unidad'),
+                    validator: (v) => cmsMaxLength(v, 80),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: order,
+                    decoration: cmsField('Orden'),
+                    keyboardType: TextInputType.number,
+                    validator: cmsNonNegativeInt,
+                  ),
+                  cmsFieldGap,
+                  SwitchListTile(title: const Text('Activo'), value: active, onChanged: (v) => setDlg(() => active = v)),
+                ],
+              ),
+            ),
           ),
           actions: [
             TextButton(onPressed: saving ? null : () => Navigator.pop(dlgContext), child: const Text('Cancelar')),
@@ -719,10 +789,7 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
               onPressed: saving
                   ? null
                   : () async {
-                      if (label.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique la etiqueta.')));
-                        return;
-                      }
+                      if (!formKey.currentState!.validate()) return;
                       setDlg(() => saving = true);
                       final ok = await runCmsSave(
                         context,
@@ -827,6 +894,8 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     final href = TextEditingController(text: existing?['href'] as String? ?? '');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
     var iconId = normalizeEditorialIconId(existing?['icon'] as String?);
+    var usesCorrespondenceShortcut =
+        (existing?['href'] as String?)?.trim() == correspondenceQueryHref;
     final order = TextEditingController(text: '${existing?['display_order'] ?? _itemsInSection(section).length}');
     var published = existing?['is_published'] == true;
     var openNewTab = existing?['open_in_new_tab'] == true || (existing == null && section == 'correspondence_query');
@@ -851,11 +920,41 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
                   if (_externalSection(section)) openNewTab = true;
                 }),
               ),
-              TextField(controller: label, decoration: cmsField('Título')),
-              TextField(
-                controller: href,
-                decoration: cmsField(_externalSection(section) ? 'URL (https://…)' : 'URL o ruta interna'),
-              ),
+              TextField(controller: label, decoration: cmsField('Título', required: true)),
+              if (section == 'correspondence_query')
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Aquí se configura la URL HTTPS única de consulta. Trámites y pie de página usan este registro.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              if (section == 'hero_shortcut') ...[
+                cmsFieldGap,
+                SwitchListTile(
+                  title: const Text('Mostrar consulta de hoja de ruta'),
+                  subtitle: const Text(
+                    'La URL se toma de la sección «Consulta hoja de ruta». Aquí solo define posición, título e icono en el inicio.',
+                  ),
+                  value: usesCorrespondenceShortcut,
+                  onChanged: (v) => setDlg(() {
+                    usesCorrespondenceShortcut = v;
+                    if (v) {
+                      href.text = correspondenceQueryHref;
+                      openNewTab = true;
+                      if (label.text.trim().isEmpty) label.text = 'Consultar hoja de ruta';
+                      iconId = normalizeEditorialIconId('route');
+                    }
+                  }),
+                ),
+              ],
+              if (!usesCorrespondenceShortcut) ...[
+                cmsFieldGap,
+                TextField(
+                  controller: href,
+                  decoration: cmsField(_externalSection(section) ? 'URL (https://…)' : 'URL o ruta interna', required: true),
+                ),
+              ],
               cmsFieldGap,
               TextField(controller: description, decoration: cmsField('Descripción')),
               cmsFieldGap,
@@ -886,8 +985,10 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
               onPressed: saving
                   ? null
                   : () async {
-                      if (label.text.trim().isEmpty || href.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique título y URL.')));
+                      final resolvedHref =
+                          usesCorrespondenceShortcut ? correspondenceQueryHref : href.text.trim();
+                      if (label.text.trim().isEmpty || resolvedHref.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique título y destino.')));
                         return;
                       }
                       setDlg(() => saving = true);
@@ -897,7 +998,7 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
                         action: () => widget.api.saveEditorialLink({
                           'section': section,
                           'label': label.text.trim(),
-                          'href': href.text.trim(),
+                          'href': resolvedHref,
                           'description': description.text.trim(),
                           'icon': iconId,
                           'display_order': int.tryParse(order.text) ?? 0,

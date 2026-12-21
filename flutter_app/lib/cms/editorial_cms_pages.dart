@@ -7,7 +7,10 @@ import 'package:sipe_sipe_gestion/core/datetime/la_paz_datetime.dart';
 import 'package:sipe_sipe_gestion/shared/widgets/form/app_date_picker_field.dart';
 
 import 'cms_common.dart';
+import 'cms_form_helpers.dart';
 import 'cms_save.dart';
+import '../shared/widgets/form/app_icon_picker_field.dart';
+import '../shared/widgets/form/editorial_icon_catalog.dart';
 import 'media_picker_field.dart';
 import 'youtube_util.dart';
 
@@ -259,6 +262,7 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
+    final formKey = GlobalKey<FormState>();
     var saving = false;
     await showDialog<void>(
       context: context,
@@ -268,8 +272,10 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
                   MediaPickerField(
                     api: widget.api,
                     label: 'Imagen',
@@ -280,13 +286,37 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
                       mediaUrl = url;
                     }),
                   ),
-                  TextField(controller: title, decoration: cmsField('Título')),
-                  TextField(controller: caption, decoration: cmsField('Pie de foto'), maxLines: 2),
-                  TextField(controller: credit, decoration: cmsField('Crédito')),
-                  TextField(controller: order, decoration: cmsField('Orden')),
-                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
+                  TextFormField(
+                    controller: title,
+                    decoration: cmsField('Título'),
+                    validator: (v) => cmsMaxLength(v, 500),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: caption,
+                    decoration: cmsField('Pie de foto'),
+                    maxLines: 2,
+                    validator: (v) => cmsMaxLength(v, 2000),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: credit,
+                    decoration: cmsField('Crédito'),
+                    validator: (v) => cmsMaxLength(v, 300),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: order,
+                    decoration: cmsField('Orden'),
+                    keyboardType: TextInputType.number,
+                    validator: cmsNonNegativeInt,
+                  ),
+                  cmsFieldGap,
+                  TextFormField(controller: video, decoration: cmsField('YouTube (opcional)')),
+                  cmsFieldGap,
                   SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
                 ],
+                ),
               ),
             ),
           ),
@@ -296,6 +326,7 @@ class _GalleryCmsPageState extends State<GalleryCmsPage> {
               onPressed: saving
                   ? null
                   : () async {
+                      if (!formKey.currentState!.validate()) return;
                       if (mediaId == null) {
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seleccione una imagen')));
                         return;
@@ -392,6 +423,7 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
+    final formKey = GlobalKey<FormState>();
     var saving = false;
     await showDialog<void>(
       context: context,
@@ -401,18 +433,39 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
           content: SizedBox(
             width: 540,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: name, decoration: cmsField('Nombre')),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                  TextFormField(
+                    controller: name,
+                    decoration: cmsField('Nombre', required: true),
+                    validator: (v) => cmsRequiredText(v, message: 'Indique el nombre del trámite.'),
+                  ),
+                  cmsFieldGap,
                   TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 3),
                   TextField(controller: requirements, decoration: cmsField('Requisitos'), maxLines: 5),
                   TextField(controller: cost, decoration: cmsField('Costo')),
                   TextField(controller: hours, decoration: cmsField('Horario')),
                   TextField(controller: unit, decoration: cmsField('Unidad / oficina')),
-                  TextField(controller: duration, decoration: cmsField('Días hábiles (opcional)')),
+                  TextFormField(
+                    controller: duration,
+                    decoration: cmsField('Días hábiles (opcional)'),
+                    keyboardType: TextInputType.number,
+                    validator: cmsOptionalNonNegativeInt,
+                  ),
+                  cmsFieldGap,
                   TextField(controller: links, decoration: cmsField('Enlaces (título|url por línea)'), maxLines: 3),
+                  cmsFieldGap,
                   TextField(controller: documents, decoration: cmsField('Documentos (título|url por línea)'), maxLines: 3),
-                  TextField(controller: order, decoration: cmsField('Orden')),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: order,
+                    decoration: cmsField('Orden'),
+                    keyboardType: TextInputType.number,
+                    validator: cmsNonNegativeInt,
+                  ),
+                  cmsFieldGap,
                   TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(
                     api: widget.api,
@@ -426,6 +479,7 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
                   ),
                   SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
                 ],
+                ),
               ),
             ),
           ),
@@ -435,10 +489,7 @@ class _ProceduresCmsPageState extends State<ProceduresCmsPage> {
               onPressed: saving
                   ? null
                   : () async {
-                      if (name.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el nombre del trámite.')));
-                        return;
-                      }
+                      if (!formKey.currentState!.validate()) return;
                       if (!_confirmYoutube(context, video.text)) return;
                       setDlg(() => saving = true);
                       final ok = await runCmsSave(
@@ -534,6 +585,7 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
+    final formKey = GlobalKey<FormState>();
     var saving = false;
     await showDialog<void>(
       context: context,
@@ -543,15 +595,33 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: name, decoration: cmsField('Nombre')),
-                  TextField(controller: slug, decoration: cmsField('Slug (opcional)')),
-                  TextField(controller: summary, decoration: cmsField('Descripción'), maxLines: 4),
-                  TextField(controller: location, decoration: cmsField('Ubicación')),
-                  TextField(controller: distance, decoration: cmsField('Distancia (km, texto)')),
-                  TextField(controller: extra, decoration: cmsField('Información adicional'), maxLines: 3),
-                  TextField(controller: order, decoration: cmsField('Orden (destacados primero)')),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                  TextFormField(
+                    controller: name,
+                    decoration: cmsField('Nombre', required: true),
+                    validator: (v) => cmsRequiredText(v, message: 'Indique el nombre del lugar.'),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(controller: slug, decoration: cmsField('Slug (opcional)'), validator: (v) => cmsMaxLength(v, 200)),
+                  cmsFieldGap,
+                  TextFormField(controller: summary, decoration: cmsField('Descripción'), maxLines: 4, validator: (v) => cmsMaxLength(v, 10000)),
+                  cmsFieldGap,
+                  TextFormField(controller: location, decoration: cmsField('Ubicación'), validator: (v) => cmsMaxLength(v, 300)),
+                  cmsFieldGap,
+                  TextFormField(controller: distance, decoration: cmsField('Distancia (km, texto)'), validator: (v) => cmsMaxLength(v, 80)),
+                  cmsFieldGap,
+                  TextFormField(controller: extra, decoration: cmsField('Información adicional'), maxLines: 3, validator: (v) => cmsMaxLength(v, 5000)),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: order,
+                    decoration: cmsField('Orden (destacados primero)'),
+                    keyboardType: TextInputType.number,
+                    validator: cmsNonNegativeInt,
+                  ),
+                  cmsFieldGap,
                   TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(
                     api: widget.api,
@@ -565,6 +635,7 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
                   ),
                   SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
                 ],
+                ),
               ),
             ),
           ),
@@ -574,10 +645,7 @@ class _TourismCmsPageState extends State<TourismCmsPage> {
               onPressed: saving
                   ? null
                   : () async {
-                      if (name.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el nombre del lugar.')));
-                        return;
-                      }
+                      if (!formKey.currentState!.validate()) return;
                       if (!_confirmYoutube(context, video.text)) return;
                       setDlg(() => saving = true);
                       final ok = await runCmsSave(
@@ -663,7 +731,7 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
     final title = TextEditingController(text: existing?['title'] as String? ?? '');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
     final url = TextEditingController(text: existing?['url'] as String? ?? '');
-    final icon = TextEditingController(text: existing?['icon'] as String? ?? 'document');
+    var iconId = normalizeEditorialIconId(existing?['icon'] as String?);
     final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
     final video = TextEditingController(text: existing?['video_url'] as String? ?? '');
     var itemType = (existing?['item_type'] as String?) ?? 'link';
@@ -671,6 +739,7 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
     String? mediaId = (existing?['media'] as Map?)?['id'] as String?;
     String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
 
+    final formKey = GlobalKey<FormState>();
     var saving = false;
     await showDialog<void>(
       context: context,
@@ -680,19 +749,49 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  TextField(controller: title, decoration: cmsField('Título')),
-                  TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 3),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                  TextFormField(
+                    controller: title,
+                    decoration: cmsField('Título', required: true),
+                    validator: (v) => cmsRequiredText(v, message: 'Indique el título.'),
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: description,
+                    decoration: cmsField('Descripción'),
+                    maxLines: 3,
+                    validator: (v) => cmsMaxLength(v, 5000),
+                  ),
+                  cmsFieldGap,
                   DropdownButtonFormField<String>(
                     value: _types.contains(itemType) ? itemType : 'link',
                     decoration: cmsField('Tipo'),
                     items: _types.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
                     onChanged: (v) => setDlg(() => itemType = v ?? 'link'),
                   ),
-                  TextField(controller: url, decoration: cmsField('URL')),
-                  TextField(controller: icon, decoration: cmsField('Icono')),
-                  TextField(controller: order, decoration: cmsField('Orden')),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: url,
+                    decoration: cmsField('URL'),
+                    validator: (v) => cmsMaxLength(v, 500),
+                  ),
+                  cmsFieldGap,
+                  AppIconPickerField(
+                    initialValue: iconId,
+                    onChanged: (v) => setDlg(() => iconId = v),
+                    label: 'Icono en el sitio web',
+                  ),
+                  cmsFieldGap,
+                  TextFormField(
+                    controller: order,
+                    decoration: cmsField('Orden'),
+                    keyboardType: TextInputType.number,
+                    validator: cmsNonNegativeInt,
+                  ),
+                  cmsFieldGap,
                   TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(
                     api: widget.api,
@@ -706,6 +805,7 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
                   ),
                   SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
                 ],
+                ),
               ),
             ),
           ),
@@ -715,10 +815,7 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
               onPressed: saving
                   ? null
                   : () async {
-                      if (title.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indique el título.')));
-                        return;
-                      }
+                      if (!formKey.currentState!.validate()) return;
                       if (!_confirmYoutube(context, video.text)) return;
                       setDlg(() => saving = true);
                       final ok = await runCmsSave(
@@ -729,7 +826,7 @@ class _TransparencyCmsPageState extends State<TransparencyCmsPage> {
                           'description': description.text.trim(),
                           'url': url.text.trim(),
                           'item_type': itemType,
-                          'icon': icon.text.trim(),
+                          'icon': iconId,
                           'display_order': int.tryParse(order.text) ?? 0,
                           'media_id': mediaId,
                           'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
