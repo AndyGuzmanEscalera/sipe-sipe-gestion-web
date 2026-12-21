@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sipe_sipe_gestion/core/cms_display_order.dart';
+import 'package:sipe_sipe_gestion/shared/widgets/app_action_icon_button.dart';
 
 import 'cms_save.dart';
 
@@ -25,7 +27,11 @@ class CmsScaffold extends StatelessWidget {
           children: [
             Align(
               alignment: Alignment.centerLeft,
-              child: FilledButton.icon(onPressed: onNew, icon: const Icon(Icons.add), label: Text('Nuevo – $title')),
+              child: FilledButton.icon(
+                onPressed: onNew,
+                icon: const Icon(Icons.add),
+                label: Text('Nuevo – $title'),
+              ),
             ),
             const SizedBox(height: 12),
             Expanded(child: child),
@@ -73,8 +79,9 @@ class CmsSimpleList extends StatelessWidget {
           final m = items[i] as Map;
           final title = m['title'] as String? ?? m['name'] as String? ?? m['label'] as String? ?? '';
           final order = m[orderKey] ?? m['sort_order'];
+          final published = m['is_published'] == true;
           final subtitle = subtitleFor?.call(m) ??
-              '${m['is_published'] == true ? 'Publicado' : 'Borrador'}${order != null ? ' · Orden $order' : ''}';
+              '${published ? 'Publicado' : 'Borrador'}${order != null ? ' · ${displayOrderLabel(order)}' : ''}';
           return ListTile(
             title: Text(title),
             subtitle: Text(subtitle),
@@ -82,19 +89,26 @@ class CmsSimpleList extends StatelessWidget {
               spacing: 0,
               children: [
                 if (onReorder != null) ...[
-                  IconButton(
-                    icon: const Icon(Icons.arrow_upward),
-                    tooltip: 'Subir',
+                  AppActionIconButton(
+                    icon: Icons.arrow_upward,
+                    tooltip: 'Subir posición',
                     onPressed: i == 0 ? null : () => _move(context, i, -1),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.arrow_downward),
-                    tooltip: 'Bajar',
+                  AppActionIconButton(
+                    icon: Icons.arrow_downward,
+                    tooltip: 'Bajar posición',
                     onPressed: i >= items.length - 1 ? null : () => _move(context, i, 1),
                   ),
                 ],
-                IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Editar', onPressed: () => onEdit(m)),
-                IconButton(icon: const Icon(Icons.publish_outlined), tooltip: 'Publicar / despublicar', onPressed: () => onToggle(m)),
+                AppActionIconButton(
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Editar',
+                  onPressed: () => onEdit(m),
+                ),
+                PublishToggleIconButton(
+                  published: published,
+                  onPressed: () => onToggle(m),
+                ),
               ],
             ),
           );

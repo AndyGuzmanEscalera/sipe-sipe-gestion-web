@@ -10,6 +10,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gestion_api/gestion_api.dart';
 import 'package:gestion_repository/gestion_repository.dart';
+import 'package:go_router/go_router.dart';
+import 'package:sipe_sipe_gestion/core/cms_display_order.dart';
+import 'package:sipe_sipe_gestion/core/router/gestion_router.dart';
+import 'package:sipe_sipe_gestion/core/session/session_cubit.dart';
+import 'package:sipe_sipe_gestion/core/shell/app_shell.dart';
+import 'package:sipe_sipe_gestion/core/theme/app_theme.dart';
+import 'package:sipe_sipe_gestion/shared/widgets/app_action_icon_button.dart';
+import 'package:url_strategy/url_strategy.dart';
 
 import 'core/util/form/controllers/controllers.dart';
 import 'core/util/form/validator_field/valid.dart';
@@ -26,6 +34,7 @@ final getIt = GetIt.instance;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  setPathUrlStrategy();
   final api = GestionApi();
   final repository = GestionRepository(api);
   getIt.registerSingleton<GestionApi>(api);
@@ -33,40 +42,29 @@ void main() {
   runApp(GestionApp(repository: repository, api: api));
 }
 
-class SessionCubit extends Cubit<Map<String, dynamic>?> {
-  SessionCubit(this.repository) : super(null);
-  final GestionRepository repository;
-  Future<String?> login(String username, String password) async {
-    final result = await repository.login(username, password);
-    if (!result.isSuccess) return result.failure?.message;
-    final payload = result.value!;
-    emit(Map<String, dynamic>.from(payload['user'] as Map));
-    return null;
-  }
+Map<String, GestionPageFactory> _workspacePages() => {
+      '/general': (_) => const SettingsPage(),
+      '/alcalde': (_) => const MayorPage(),
+      '/institucional': (_) => const InstitutionalPage(),
+      '/valores': (_) => const ValuesPage(),
+      '/autoridades': (_) => const AuthoritiesPage(),
+      '/gaceta': (_) => const GacetaPage(),
+      '/concejo': councilPage,
+      '/noticias': newsPage,
+      '/eventos': eventsPage,
+      '/avisos': noticesPage,
+      '/galeria': galleryPage,
+      '/tramites': proceduresPage,
+      '/turismo': tourismPage,
+      '/transparencia': transparencyPage,
+      '/indicadores': statsPage,
+      '/enlaces': linksPage,
+      '/mensajes-contacto': contactInboxPage,
+      '/usuarios': (_) => const UsersPage(),
+      '/roles': (_) => const RolesPage(),
+    };
 
-  /// Restaura la sesión con la cookie HttpOnly del refresh token.
-  ///
-  /// La renovación es transparente: si el access token expiró, el
-  /// interceptor lo refresca y reintenta la petición una sola vez.
-  Future<void> restore() async {
-    final restored = await repository.restore();
-    if (!restored) return;
-    final result = await repository.me();
-    if (result.isSuccess) emit(result.value);
-  }
-
-  Future<void> logout() async {
-    await repository.logout();
-    emit(null);
-  }
-
-  /// Callback del cliente: la sesión terminó (el refresh falló).
-  void onSessionEnded() {
-    if (!isClosed) emit(null);
-  }
-}
-
-class GestionApp extends StatelessWidget {
+class GestionApp extends StatefulWidget {
   const GestionApp({
     required this.repository,
     required this.api,
@@ -77,15 +75,37 @@ class GestionApp extends StatelessWidget {
   final GestionApi api;
 
   @override
+  State<GestionApp> createState() => _GestionAppState();
+}
+
+class _GestionAppState extends State<GestionApp> {
+  late final SessionCubit _sessionCubit =
+      SessionCubit(widget.repository)..restore();
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.onSessionEnded = _sessionCubit.onSessionEnded;
+    _router = createGestionRouter(
+      api: widget.api,
+      sessionCubit: _sessionCubit,
+      pages: _workspacePages(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _sessionCubit.close();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => RepositoryProvider.value(
-        value: repository,
-        child: BlocProvider(
-          create: (_) {
-            final cubit = SessionCubit(repository)..restore();
-            api.onSessionEnded = cubit.onSessionEnded;
-            return cubit;
-          },
-          child: MaterialApp(
+        value: widget.repository,
+        child: BlocProvider.value(
+          value: _sessionCubit,
+          child: MaterialApp.router(
             debugShowCheckedModeBanner: false,
             title: 'Sipe Sipe Gestión',
             locale: const Locale('es', 'BO'),
@@ -95,238 +115,11 @@ class GestionApp extends StatelessWidget {
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],
-            theme: ThemeData(
-              colorScheme: ColorScheme.fromSeed(
-                  seedColor: const Color(0xff40902f),
-                  brightness: Brightness.light),
-              scaffoldBackgroundColor: const Color(0xfff6f8f7),
-              useMaterial3: true,
-            ),
-            home: const AppShell(),
+            theme: AppTheme.light,
+            routerConfig: _router,
           ),
         ),
       );
-}
-
-class AppShell extends StatefulWidget {
-  const AppShell({super.key});
-  @override
-  State<AppShell> createState() => _AppShellState();
-}
-
-bool hasPermission(Map<String, dynamic> session, String permission) {
-  final permissions = (session['permissions'] as List<dynamic>? ?? [])
-      .map((value) => value.toString());
-  return permissions.contains(permission);
-}
-
-/// Valida una fecha en formato AAAA-MM-DD (el que espera el backend).
-
-class _ShellDestination {
-  const _ShellDestination(this.title, this.page, {this.group = 'Página web'});
-  final String title;
-  final Widget page;
-  final String group;
-}
-
-class _AppShellState extends State<AppShell> {
-  int index = 0;
-  final _scaffoldKey = GlobalKey<ScaffoldState>();
-
-  @override
-  Widget build(BuildContext context) {
-    final session = context.watch<SessionCubit>().state;
-    if (session == null) return const LoginPage();
-    final api = getIt<GestionApi>();
-    final destinations = [
-      const _ShellDestination('General', SettingsPage()),
-      const _ShellDestination('Alcalde', MayorPage()),
-      const _ShellDestination('Institucional', InstitutionalPage()),
-      const _ShellDestination('Valores', ValuesPage()),
-      const _ShellDestination('Autoridades / Gabinete', AuthoritiesPage()),
-      const       _ShellDestination('Gaceta', GacetaPage()),
-      _ShellDestination('Concejo', councilPage(api)),
-      _ShellDestination('Noticias', newsPage(api)),
-      _ShellDestination('Eventos', eventsPage(api)),
-      _ShellDestination('Avisos', noticesPage(api)),
-      _ShellDestination('Galería', galleryPage(api)),
-      _ShellDestination('Trámites', proceduresPage(api)),
-      _ShellDestination('Turismo', tourismPage(api)),
-      _ShellDestination('Transparencia', transparencyPage(api)),
-      _ShellDestination('Indicadores', statsPage(api)),
-      _ShellDestination('Enlaces / Accesos', linksPage(api)),
-      _ShellDestination('Mensajes de contacto', contactInboxPage(api), group: 'Administración'),
-      const _ShellDestination('Usuarios', UsersPage(), group: 'Administración'),
-      const _ShellDestination('Roles', RolesPage(), group: 'Administración'),
-    ];
-    final current = destinations[index];
-    final groups = <String, List<_ShellDestination>>{};
-    for (final item in destinations) {
-      groups.putIfAbsent(item.group, () => []).add(item);
-    }
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: Drawer(
-        child: SafeArea(
-          child: ListView(
-            children: [
-              const DrawerHeader(
-                child: Text('Sipe Sipe Gestión', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              ),
-              for (final group in groups.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: Text(group.key, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xff40902f))),
-                ),
-                for (final item in group.value)
-                  ListTile(
-                    title: Text(item.title),
-                    selected: destinations[index] == item,
-                    onTap: () {
-                      setState(() => index = destinations.indexOf(item));
-                      Navigator.pop(context);
-                    },
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      body: Column(
-        children: [
-          AppHeader(
-            title: current.title,
-            session: session,
-            onMenu: () => _scaffoldKey.currentState?.openDrawer(),
-          ),
-          Expanded(child: current.page),
-        ],
-      ),
-    );
-  }
-}
-
-class AppHeader extends StatelessWidget {
-  const AppHeader({required this.title, required this.session, this.onMenu, super.key});
-  final String title;
-  final Map<String, dynamic> session;
-  final VoidCallback? onMenu;
-  @override
-  Widget build(BuildContext context) => Container(
-        height: 76,
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(bottom: BorderSide(color: Color(0xffdce8e0)))),
-        child: Row(children: [
-          if (onMenu != null)
-            IconButton(
-              tooltip: 'Menú',
-              onPressed: onMenu,
-              icon: const Icon(Icons.menu),
-            ),
-          Expanded(
-              child: Text(title,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700))),
-          Text(session['username'] as String? ?? '',
-              style: const TextStyle(color: Color(0xff52675e))),
-          const SizedBox(width: 14),
-          IconButton(
-              tooltip: 'Cerrar sesión',
-              onPressed: () => context.read<SessionCubit>().logout(),
-              icon: const Icon(Icons.logout)),
-        ]),
-      );
-}
-
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
-  @override
-  State<LoginPage> createState() => _LoginPageState();
-}
-
-class _LoginPageState extends State<LoginPage> {
-  final username = TextEditingController();
-  final password = TextEditingController();
-  bool loading = false;
-  String? error;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Card(
-              elevation: 0,
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Icon(Icons.account_balance,
-                          size: 48, color: Color(0xff087443)),
-                      const SizedBox(height: 14),
-                      Text('Sipe Sipe Gestión',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800)),
-                      const Text('Plataforma de Gestión Municipal',
-                          textAlign: TextAlign.center),
-                      const SizedBox(height: 28),
-                      TextField(
-                          controller: username,
-                          decoration: const InputDecoration(
-                              labelText: 'Usuario',
-                              border: OutlineInputBorder())),
-                      const SizedBox(height: 14),
-                      TextField(
-                          controller: password,
-                          obscureText: true,
-                          decoration: const InputDecoration(
-                              labelText: 'Contraseña',
-                              border: OutlineInputBorder())),
-                      if (error != null)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(error!,
-                                style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.error))),
-                      const SizedBox(height: 22),
-                      FilledButton(
-                          onPressed: loading ? null : _submit,
-                          child: loading
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Ingresar')),
-                    ]),
-              ),
-            ),
-          ),
-        ),
-      );
-  Future<void> _submit() async {
-    setState(() {
-      loading = true;
-      error = null;
-    });
-    final message =
-        await context.read<SessionCubit>().login(username.text, password.text);
-    if (mounted) {
-      setState(() {
-        loading = false;
-        error = message;
-      });
-    }
-  }
 }
 
 abstract class AdminPageState<T extends StatefulWidget> extends State<T> {
@@ -944,7 +737,7 @@ class _OrganizationalUnitsSection extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 title: Text(unit['name'] as String? ?? ''),
                 subtitle: Text(
-                    '${unit['description'] ?? 'Sin descripción'} · Orden ${unit['display_order'] ?? 0}'),
+                    '${unit['description'] ?? 'Sin descripción'} · ${displayOrderLabel(unit['display_order'])}'),
                 trailing: Wrap(
                   spacing: 8,
                   children: [
@@ -1152,7 +945,7 @@ class _AuthoritiesPageState extends AdminPageState<AuthoritiesPage> {
                       return ListTile(
                           title: Text(item['name'] as String? ?? ''),
                           subtitle: Text(
-                              '${item['position'] ?? ''} · Orden ${item['display_order'] ?? 0}'),
+                              '${item['position'] ?? ''} · ${displayOrderLabel(item['display_order'])}'),
                           trailing: Wrap(
                             spacing: 8,
                             children: [
@@ -1445,10 +1238,10 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
             _actionButton(
                 Icons.edit_outlined, 'Editar', () => _documentDialog(doc)),
           if (canPublish)
-            _actionButton(
-                published ? Icons.visibility_off_outlined : Icons.publish,
-                published ? 'Despublicar' : 'Publicar',
-                () => _togglePublish(doc, !published)),
+            AppActionIconButton(
+                icon: published ? Icons.public_off : Icons.public,
+                tooltip: published ? 'Despublicar' : 'Publicar',
+                onPressed: () => _togglePublish(doc, !published)),
           if (pdf != null)
             _actionButton(Icons.picture_as_pdf_outlined, 'Abrir PDF',
                 () => html.window.open(pdf['url'] as String, '_blank')),
@@ -1476,15 +1269,8 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
     );
   }
 
-  Widget _actionButton(IconData icon, String label, VoidCallback onPressed) {
-    return Tooltip(
-      message: label,
-      child: IconButton(
-          onPressed: onPressed,
-          icon: Icon(icon),
-          visualDensity: VisualDensity.compact),
-    );
-  }
+  Widget _actionButton(IconData icon, String label, VoidCallback onPressed) =>
+      AppActionIconButton(icon: icon, tooltip: label, onPressed: onPressed);
 
   Future<void> _togglePublish(Map doc, bool publish) async {
     final result =

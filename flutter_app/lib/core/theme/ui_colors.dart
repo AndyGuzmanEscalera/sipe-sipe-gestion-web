@@ -1,30 +1,40 @@
 import 'package:flutter/material.dart';
 
-/// Tokens de color del panel.
-///
-/// Valores equivalentes a los que el panel ya usaba de forma literal; se
-/// centralizan aquí para que la capa de formularios y las pantallas compartan
-/// la misma paleta (mismo criterio que `UiColors` en Correspondencia).
+/// Paleta institucional GAM Sipe Sipe (misma referencia que RRHH / branding oficial).
 class UiColors {
   const UiColors._();
 
-  /// Verde institucional.
-  static const primary = Color(0xff087443);
-  static const primaryDeep = Color(0xff06432e);
+  /// Verde wordmark oficial (#08813A).
+  static const primary = Color(0xFF08813A);
+  static const primaryDeep = Color(0xFF06432E);
+  static const primarySoft = Color(0xFFEDF7F0);
+  static const primaryMuted = Color(0xFFC6E8D4);
 
-  /// Superficies.
-  static const background = Color(0xfff6f8f7);
-  static const surface = Colors.white;
-  static const border = Color(0xffdce8e0);
-  static const borderStrong = Color(0xffc6d8cc);
+  static const background = Color(0xFFF6F8F7);
+  static const surface = Color(0xFFFFFFFF);
+  static const border = Color(0xFFDCE8E0);
+  static const borderLight = Color(0xFFE8F0EB);
 
-  /// Texto.
-  static const textPrimary = Color(0xff18392f);
-  static const textSecondary = Color(0xff52675e);
-  static const textMuted = Color(0xff7b8e85);
+  static const sidebar = Color(0xFF10251A);
+  static const sidebarHover = Color(0xFF1A3D2A);
+  static const sidebarActive = Color(0xFF08813A);
 
-  /// Estados.
-  static const danger = Color(0xffb3261e);
-  static const successSoft = Color(0xffd9f2e3);
-  static const neutralSoft = Color(0xfff1f1ed);
+  static const textPrimary = Color(0xFF18392F);
+  static const textSecondary = Color(0xFF52675E);
+  static const textMuted = Color(0xFF7B8E85);
+  static const textOnDark = Color(0xFFF8FAFF);
+  static const textOnDarkMuted = Color(0xFFB8D4C4);
+
+  static const info = Color(0xFF2563EB);
+  static const infoSoft = Color(0xFFEFF6FF);
+  static const warning = Color(0xFFB45309);
+  static const warningSoft = Color(0xFFFFF1DE);
+  static const success = Color(0xFF047857);
+  static const successSoft = Color(0xFFD9F2E3);
+  static const danger = Color(0xFFB3261E);
+  static const neutralSoft = Color(0xFFF1F1ED);
+
+  static const heroStart = Color(0xFF10251A);
+  static const heroMid = Color(0xFF08813A);
+  static const heroEnd = Color(0xFF0A9B47);
 }

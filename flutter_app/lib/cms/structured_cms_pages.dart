@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gestion_api/gestion_api.dart';
 
+import 'package:sipe_sipe_gestion/core/cms_display_order.dart';
 import 'package:sipe_sipe_gestion/core/datetime/la_paz_datetime.dart';
 
 import 'council_roles.dart' show councilRolePresets, correspondenceQueryHref;
@@ -837,7 +838,8 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
           await widget.api.reorderSiteStats(sorted.map((e) => e['id'] as String).toList());
           await _load();
         },
-        subtitleFor: (m) => 'Orden ${m['display_order']} · ${m['is_active'] == true ? 'Activo' : 'Inactivo'}',
+        subtitleFor: (m) =>
+            '${displayOrderLabel(m['display_order'])} · ${m['is_active'] == true ? 'Activo' : 'Inactivo'}',
       ),
     );
   }
@@ -1059,7 +1061,7 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
                   await _load();
                 },
                 subtitleFor: (m) =>
-                    '${m['is_published'] == true ? 'Publicado' : 'Borrador'} · Orden ${m['display_order']}',
+                    '${m['is_published'] == true ? 'Publicado' : 'Borrador'} · ${displayOrderLabel(m['display_order'])}',
               ),
             const SizedBox(height: 16),
           ],
