@@ -610,7 +610,27 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     _load();
   }
 
-  static const _sections = ['hero_shortcut', 'topbar', 'transparency', 'external'];
+  static const _sections = [
+    'hero_shortcut',
+    'correspondence_query',
+    'services',
+    'topbar',
+    'transparency',
+    'external',
+  ];
+
+  static String _sectionLabel(String s) => switch (s) {
+        'hero_shortcut' => 'Acceso rápido (inicio)',
+        'correspondence_query' => 'Consulta hoja de ruta',
+        'services' => 'Servicios',
+        'topbar' => 'Barra superior',
+        'transparency' => 'Transparencia',
+        'external' => 'Externo',
+        _ => s,
+      };
+
+  static bool _externalSection(String s) =>
+      s == 'external' || s == 'correspondence_query' || s == 'services';
 
   Future<void> _dialog({Map? existing}) async {
     var section = (existing?['section'] as String?) ?? 'hero_shortcut';
@@ -621,27 +641,43 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     final icon = TextEditingController(text: existing?['icon'] as String? ?? '');
     final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
     var published = existing?['is_published'] == true;
+    var openNewTab = existing?['open_in_new_tab'] == true || (existing == null && section == 'correspondence_query');
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
           title: Text(existing == null ? 'Nuevo enlace' : 'Editar enlace'),
-          content: Column(
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
                 value: section,
                 decoration: cmsField('Sección / grupo'),
-                items: _sections.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-                onChanged: (v) => setDlg(() => section = v ?? section),
+                items: _sections
+                    .map((s) => DropdownMenuItem(value: s, child: Text(_sectionLabel(s))))
+                    .toList(),
+                onChanged: (v) => setDlg(() {
+                  section = v ?? section;
+                  if (_externalSection(section)) openNewTab = true;
+                }),
               ),
               TextField(controller: label, decoration: cmsField('Título')),
-              TextField(controller: href, decoration: cmsField('URL')),
+              TextField(
+                controller: href,
+                decoration: cmsField(_externalSection(section) ? 'URL (https://…)' : 'URL o ruta interna'),
+              ),
               TextField(controller: description, decoration: cmsField('Descripción')),
               TextField(controller: icon, decoration: cmsField('Icono')),
               TextField(controller: order, decoration: cmsField('Orden')),
+              SwitchListTile(
+                title: const Text('Abrir en nueva pestaña'),
+                value: openNewTab,
+                onChanged: (v) => setDlg(() => openNewTab = v),
+              ),
               SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
             ],
+          ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
@@ -658,6 +694,7 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
       'description': description.text.trim(),
       'icon': icon.text.trim(),
       'display_order': int.tryParse(order.text) ?? 0,
+      'open_in_new_tab': openNewTab,
       'is_published': published,
       'is_active': true,
     }, id: existing?['id'] as String?);
