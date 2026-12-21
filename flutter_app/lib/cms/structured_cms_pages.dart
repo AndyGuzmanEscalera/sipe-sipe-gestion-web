@@ -9,6 +9,8 @@ import 'media_picker_field.dart';
 import 'youtube_util.dart';
 import '../shared/widgets/form/app_date_picker_field.dart';
 import '../shared/widgets/form/app_datetime_picker_field.dart';
+import '../shared/widgets/form/app_icon_picker_field.dart';
+import '../shared/widgets/form/editorial_icon_catalog.dart';
 
 class NewsCmsPage extends StatefulWidget {
   const NewsCmsPage({required this.api, super.key});
@@ -67,6 +69,7 @@ class _NewsCmsPageState extends State<NewsCmsPage> {
                       decoration: cmsField('Título', required: true),
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'Indique el título.' : null,
                     ),
+                    cmsFieldGap,
                     TextFormField(controller: slug, decoration: cmsField('Slug (opcional)')),
                     TextFormField(controller: excerpt, decoration: cmsField('Resumen'), maxLines: 2),
                     TextFormField(controller: body, decoration: cmsField('Contenido'), maxLines: 6),
@@ -251,8 +254,11 @@ class _EventsCmsPageState extends State<EventsCmsPage> {
                       decoration: cmsField('Título', required: true),
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'Indique el título.' : null,
                     ),
+                    cmsFieldGap,
                     TextFormField(controller: description, decoration: cmsField('Descripción'), maxLines: 4),
+                    cmsFieldGap,
                     TextFormField(controller: location, decoration: cmsField('Lugar')),
+                    cmsFieldGap,
                     AppDateTimePickerField(
                       initialValue: starts,
                       onChanged: (v) => setDlg(() => starts = v ?? starts),
@@ -266,7 +272,9 @@ class _EventsCmsPageState extends State<EventsCmsPage> {
                       required: false,
                       allowClear: true,
                     ),
+                    cmsFieldGap,
                     TextFormField(controller: video, decoration: cmsField('YouTube (opcional)')),
+                    cmsFieldGap,
                     MediaPickerField(
                       api: widget.api,
                       label: 'Imagen',
@@ -818,8 +826,8 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     final label = TextEditingController(text: existing?['label'] as String? ?? '');
     final href = TextEditingController(text: existing?['href'] as String? ?? '');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
-    final icon = TextEditingController(text: existing?['icon'] as String? ?? '');
-    final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
+    var iconId = normalizeEditorialIconId(existing?['icon'] as String?);
+    final order = TextEditingController(text: '${existing?['display_order'] ?? _itemsInSection(section).length}');
     var published = existing?['is_published'] == true;
     var openNewTab = existing?['open_in_new_tab'] == true || (existing == null && section == 'correspondence_query');
     var saving = false;
@@ -848,9 +856,21 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
                 controller: href,
                 decoration: cmsField(_externalSection(section) ? 'URL (https://…)' : 'URL o ruta interna'),
               ),
+              cmsFieldGap,
               TextField(controller: description, decoration: cmsField('Descripción')),
-              TextField(controller: icon, decoration: cmsField('Icono')),
-              TextField(controller: order, decoration: cmsField('Orden')),
+              cmsFieldGap,
+              AppIconPickerField(
+                initialValue: iconId,
+                onChanged: (v) => setDlg(() => iconId = v),
+                label: 'Icono',
+                helperText: 'Visible en accesos rápidos y otras secciones del sitio.',
+              ),
+              cmsFieldGap,
+              TextField(
+                controller: order,
+                decoration: cmsField('Orden', helper: 'Use flechas en el listado para reordenar sin calcular manualmente.'),
+                keyboardType: TextInputType.number,
+              ),
               SwitchListTile(
                 title: const Text('Abrir en nueva pestaña'),
                 value: openNewTab,
@@ -879,7 +899,7 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
                           'label': label.text.trim(),
                           'href': href.text.trim(),
                           'description': description.text.trim(),
-                          'icon': icon.text.trim(),
+                          'icon': iconId,
                           'display_order': int.tryParse(order.text) ?? 0,
                           'open_in_new_tab': openNewTab,
                           'is_published': published,

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'cms_save.dart';
 
+/// Separación vertical estándar entre campos en diálogos CMS.
+const Widget cmsFieldGap = SizedBox(height: 12);
+
 InputDecoration cmsField(String label, {String? helper, bool required = false}) =>
     InputDecoration(
       labelText: required ? '$label *' : label,

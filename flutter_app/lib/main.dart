@@ -1383,7 +1383,13 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
             FilledButton.icon(
                 onPressed: _categoryDialog,
                 icon: const Icon(Icons.category),
-                label: const Text('Categorías')),
+                label: const Text('Nueva categoría')),
+          if (canManage) const SizedBox(width: 12),
+          if (canManage)
+            OutlinedButton.icon(
+                onPressed: categories.isEmpty ? null : _categoriesOrderDialog,
+                icon: const Icon(Icons.swap_vert),
+                label: const Text('Ordenar categorías')),
           if (canManage) const SizedBox(width: 12),
           if (canManage)
             FilledButton.icon(
@@ -1535,6 +1541,71 @@ class _GacetaPageState extends AdminPageState<GacetaPage> {
         .where((item) => item['is_active'] == true || item['id'] == currentId)
         .map((item) => Map<String, dynamic>.from(item as Map))
         .toList();
+  }
+
+  Future<void> _categoriesOrderDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dlgContext) => StatefulBuilder(
+        builder: (context, setDlg) {
+          Future<void> move(int index, int delta) async {
+            final next = index + delta;
+            if (next < 0 || next >= categories.length) return;
+            final sorted = categories.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+            final row = sorted.removeAt(index);
+            sorted.insert(next, row);
+            final ok = await runCmsSave(
+              context,
+              successMessage: 'Orden de categorías actualizado.',
+              action: () => api.reorderGacetaCategories(sorted.map((e) => e['id'] as String).toList()),
+            );
+            if (ok) {
+              await _load();
+              if (context.mounted) setDlg(() {});
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Orden de categorías'),
+            content: SizedBox(
+              width: 480,
+              height: 380,
+              child: categories.isEmpty
+                  ? const Text('No hay categorías.')
+                  : ListView.separated(
+                      itemCount: categories.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final c = categories[i] as Map;
+                        return ListTile(
+                          title: Text(c['name'] as String? ?? ''),
+                          subtitle: Text('Posición ${c['sort_order']} · ${c['is_active'] == true ? 'Activa' : 'Inactiva'}'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Subir',
+                                icon: const Icon(Icons.arrow_upward),
+                                onPressed: i == 0 ? null : () => move(i, -1),
+                              ),
+                              IconButton(
+                                tooltip: 'Bajar',
+                                icon: const Icon(Icons.arrow_downward),
+                                onPressed: i >= categories.length - 1 ? null : () => move(i, 1),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dlgContext), child: const Text('Cerrar')),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _categoryDialog() async {

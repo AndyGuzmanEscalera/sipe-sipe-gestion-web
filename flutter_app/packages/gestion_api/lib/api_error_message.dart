@@ -27,10 +27,13 @@ String messageFromDio(DioException error) {
       if (messages.isNotEmpty) return messages.take(3).join('\n');
     }
   }
+  if (status == 400) return 'La solicitud no es válida. Revise los datos ingresados.';
   if (status == 401) return 'Su sesión expiró. Vuelva a iniciar sesión.';
   if (status == 403) return 'No tiene permiso para realizar esta acción.';
   if (status == 404) return 'No se encontró el registro solicitado.';
   if (status == 409) return 'El registro ya existe o entra en conflicto con otro.';
+  if (status == 422) return 'Revise los campos del formulario.';
+  if (status == 429) return 'Demasiadas solicitudes. Espere un momento e intente de nuevo.';
   if (status != null && status >= 500) {
     return 'Error en el servidor. Intente nuevamente en unos minutos.';
   }
