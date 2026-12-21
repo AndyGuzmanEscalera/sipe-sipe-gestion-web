@@ -15,6 +15,7 @@ import 'core/util/form/validator_field/valid.dart';
 import 'core/util/form/validator_field/validator_field.dart';
 import 'core/util/gaceta_date.dart';
 import 'shared/widgets/form/app_text_field.dart';
+import 'cms/editorial_cms_pages.dart';
 import 'cms/structured_cms_pages.dart';
 
 final getIt = GetIt.instance;

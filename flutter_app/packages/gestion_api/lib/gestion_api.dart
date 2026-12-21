@@ -369,6 +369,8 @@ class GestionApi {
 
   Future<List<dynamic>> contactMessages() async => _list(await _main.get('/api/admin/contact-messages'));
 
+  Future<void> markContactRead(String id) async => _main.post('/api/admin/contact-messages/$id/read');
+
   Map<String, dynamic> _map(Response<dynamic> response) =>
       Map<String, dynamic>.from(response.data as Map);
   List<dynamic> _list(Response<dynamic> response) =>

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:gestion_api/gestion_api.dart';
 
+import 'cms_common.dart';
 import 'media_picker_field.dart';
 import 'youtube_util.dart';
-
-InputDecoration _dec(String label) => InputDecoration(labelText: label, border: const OutlineInputBorder());
 
 class NewsCmsPage extends StatefulWidget {
   const NewsCmsPage({required this.api, super.key});
@@ -54,14 +53,14 @@ class _NewsCmsPageState extends State<NewsCmsPage> {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  TextField(controller: title, decoration: _dec('Título')),
-                  TextField(controller: slug, decoration: _dec('Slug (opcional)')),
-                  TextField(controller: excerpt, decoration: _dec('Resumen'), maxLines: 2),
-                  TextField(controller: body, decoration: _dec('Contenido'), maxLines: 6),
-                  TextField(controller: category, decoration: _dec('Categoría')),
-                  TextField(controller: author, decoration: _dec('Autor')),
-                  TextField(controller: publishedAt, decoration: _dec('Fecha (AAAA-MM-DD)')),
-                  TextField(controller: video, decoration: _dec('YouTube (opcional)')),
+                  TextField(controller: title, decoration: cmsField('Título')),
+                  TextField(controller: slug, decoration: cmsField('Slug (opcional)')),
+                  TextField(controller: excerpt, decoration: cmsField('Resumen'), maxLines: 2),
+                  TextField(controller: body, decoration: cmsField('Contenido'), maxLines: 6),
+                  TextField(controller: category, decoration: cmsField('Categoría')),
+                  TextField(controller: author, decoration: cmsField('Autor')),
+                  TextField(controller: publishedAt, decoration: cmsField('Fecha (AAAA-MM-DD)')),
+                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(
                     api: widget.api,
                     label: 'Imagen de portada',
@@ -211,12 +210,12 @@ class _EventsCmsPageState extends State<EventsCmsPage> {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  TextField(controller: title, decoration: _dec('Título')),
-                  TextField(controller: description, decoration: _dec('Descripción'), maxLines: 4),
-                  TextField(controller: location, decoration: _dec('Lugar')),
-                  TextField(controller: starts, decoration: _dec('Inicio (ISO 8601)')),
-                  TextField(controller: ends, decoration: _dec('Fin (opcional)')),
-                  TextField(controller: video, decoration: _dec('YouTube (opcional)')),
+                  TextField(controller: title, decoration: cmsField('Título')),
+                  TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 4),
+                  TextField(controller: location, decoration: cmsField('Lugar')),
+                  TextField(controller: starts, decoration: cmsField('Inicio (ISO 8601)')),
+                  TextField(controller: ends, decoration: cmsField('Fin (opcional)')),
+                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(api: widget.api, label: 'Imagen', mediaId: mediaId, previewUrl: mediaUrl, onChanged: (id, url) => setDlg(() { mediaId = id; mediaUrl = url; })),
                   SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
                   SwitchListTile(title: const Text('Destacado'), value: featured, onChanged: (v) => setDlg(() => featured = v)),
@@ -249,10 +248,10 @@ class _EventsCmsPageState extends State<EventsCmsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    return _CmsScaffold(
+    return CmsScaffold(
       title: 'Eventos',
       onNew: () => _dialog(),
-      child: _SimpleList(
+      child: CmsSimpleList(
         items: items,
         onEdit: (m) => _dialog(existing: m),
         onToggle: (m) async {
@@ -303,9 +302,9 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: president, decoration: _dec('Presidente/a')),
-              TextField(controller: schedule, decoration: _dec('Calendario de sesiones'), maxLines: 3),
-              TextField(controller: info, decoration: _dec('Información institucional'), maxLines: 4),
+              TextField(controller: president, decoration: cmsField('Presidente/a')),
+              TextField(controller: schedule, decoration: cmsField('Calendario de sesiones'), maxLines: 3),
+              TextField(controller: info, decoration: cmsField('Información institucional'), maxLines: 4),
             ],
           ),
         ),
@@ -346,13 +345,13 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  TextField(controller: name, decoration: _dec('Nombre')),
-                  TextField(controller: role, decoration: _dec('Cargo')),
-                  TextField(controller: block, decoration: _dec('Bancada / bloque')),
-                  TextField(controller: commission, decoration: _dec('Comisión')),
-                  TextField(controller: description, decoration: _dec('Descripción'), maxLines: 3),
-                  TextField(controller: order, decoration: _dec('Orden')),
-                  TextField(controller: video, decoration: _dec('YouTube (opcional)')),
+                  TextField(controller: name, decoration: cmsField('Nombre')),
+                  TextField(controller: role, decoration: cmsField('Cargo')),
+                  TextField(controller: block, decoration: cmsField('Bancada / bloque')),
+                  TextField(controller: commission, decoration: cmsField('Comisión')),
+                  TextField(controller: description, decoration: cmsField('Descripción'), maxLines: 3),
+                  TextField(controller: order, decoration: cmsField('Orden')),
+                  TextField(controller: video, decoration: cmsField('YouTube (opcional)')),
                   MediaPickerField(api: widget.api, label: 'Foto', mediaId: photoId, previewUrl: photoUrl, onChanged: (id, url) => setDlg(() { photoId = id; photoUrl = url; })),
                   SwitchListTile(title: const Text('Activo'), value: active, onChanged: (v) => setDlg(() => active = v)),
                   SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
@@ -403,7 +402,7 @@ class _CouncilCmsPageState extends State<CouncilCmsPage> with SingleTickerProvid
                     ),
                     const SizedBox(height: 12),
                     Expanded(
-                      child: _SimpleList(
+                      child: CmsSimpleList(
                         items: members,
                         onEdit: (m) => _memberDialog(existing: m),
                         onToggle: (m) async {
@@ -466,6 +465,34 @@ class _ContactInboxPageState extends State<ContactInboxPage> {
     if (mounted) setState(() => loading = false);
   }
 
+  Future<void> _openDetail(Map m) async {
+    if (m['is_read'] != true) {
+      await widget.api.markContactRead(m['id'] as String);
+      m['is_read'] = true;
+      if (mounted) setState(() {});
+    }
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(m['subject'] as String? ?? 'Mensaje'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('De: ${m['name']} <${m['email']}>'),
+              Text('Fecha: ${m['created_at']}'),
+              const SizedBox(height: 12),
+              Text(m['message'] as String? ?? ''),
+            ],
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
@@ -475,17 +502,12 @@ class _ContactInboxPageState extends State<ContactInboxPage> {
       separatorBuilder: (_, __) => const Divider(),
       itemBuilder: (_, i) {
         final m = messages[i] as Map;
+        final read = m['is_read'] == true;
         return ListTile(
-          title: Text(m['subject'] as String? ?? ''),
+          leading: Icon(read ? Icons.mark_email_read_outlined : Icons.mark_email_unread_outlined),
+          title: Text(m['subject'] as String? ?? '', style: TextStyle(fontWeight: read ? FontWeight.normal : FontWeight.bold)),
           subtitle: Text('${m['name']} · ${m['email']} · ${m['created_at']}'),
-          onTap: () => showDialog(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: Text(m['subject'] as String? ?? 'Mensaje'),
-              content: Text(m['message'] as String? ?? ''),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
-            ),
-          ),
+          onTap: () => _openDetail(m),
         );
       },
     );
@@ -520,24 +542,28 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
     final value = TextEditingController(text: existing?['value'] as String? ?? '');
     final unit = TextEditingController(text: existing?['unit'] as String? ?? '');
     final order = TextEditingController(text: '${existing?['display_order'] ?? 0}');
+    var active = existing?['is_active'] != false;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(existing == null ? 'Nuevo indicador' : 'Editar indicador'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: key, decoration: _dec('Clave (ej. communities)')),
-            TextField(controller: label, decoration: _dec('Etiqueta')),
-            TextField(controller: value, decoration: _dec('Valor')),
-            TextField(controller: unit, decoration: _dec('Unidad')),
-            TextField(controller: order, decoration: _dec('Orden')),
+      builder: (_) => StatefulBuilder(
+        builder: (context, setDlg) => AlertDialog(
+          title: Text(existing == null ? 'Nuevo indicador' : 'Editar indicador'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: key, decoration: cmsField('Clave (ej. communities)')),
+              TextField(controller: label, decoration: cmsField('Etiqueta')),
+              TextField(controller: value, decoration: cmsField('Valor')),
+              TextField(controller: unit, decoration: cmsField('Unidad')),
+              TextField(controller: order, decoration: cmsField('Orden')),
+              SwitchListTile(title: const Text('Activo'), value: active, onChanged: (v) => setDlg(() => active = v)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
-        ],
       ),
     );
     if (ok != true) return;
@@ -547,7 +573,7 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
       'value': value.text.trim(),
       'unit': unit.text.trim(),
       'display_order': int.tryParse(order.text) ?? 0,
-      'is_active': true,
+      'is_active': active,
     }, id: existing?['id'] as String?);
     await _load();
   }
@@ -555,7 +581,7 @@ class _SiteStatsCmsPageState extends State<SiteStatsCmsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    return _CmsScaffold(title: 'Indicadores', onNew: () => _dialog(), child: _SimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
+    return CmsScaffold(title: 'Indicadores', onNew: () => _dialog(), child: CmsSimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
       await widget.api.siteStatAction(m['id'] as String, m['is_active'] == false ? 'activate' : 'deactivate');
       await _load();
     }));
@@ -584,8 +610,11 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     _load();
   }
 
+  static const _sections = ['hero_shortcut', 'topbar', 'transparency', 'external'];
+
   Future<void> _dialog({Map? existing}) async {
-    final section = TextEditingController(text: existing?['section'] as String? ?? 'hero_shortcut');
+    var section = (existing?['section'] as String?) ?? 'hero_shortcut';
+    if (!_sections.contains(section)) section = 'hero_shortcut';
     final label = TextEditingController(text: existing?['label'] as String? ?? '');
     final href = TextEditingController(text: existing?['href'] as String? ?? '');
     final description = TextEditingController(text: existing?['description'] as String? ?? '');
@@ -600,12 +629,17 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: section, decoration: _dec('Sección (hero_shortcut, etc.)')),
-              TextField(controller: label, decoration: _dec('Título')),
-              TextField(controller: href, decoration: _dec('URL')),
-              TextField(controller: description, decoration: _dec('Descripción')),
-              TextField(controller: icon, decoration: _dec('Icono')),
-              TextField(controller: order, decoration: _dec('Orden')),
+              DropdownButtonFormField<String>(
+                value: section,
+                decoration: cmsField('Sección / grupo'),
+                items: _sections.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                onChanged: (v) => setDlg(() => section = v ?? section),
+              ),
+              TextField(controller: label, decoration: cmsField('Título')),
+              TextField(controller: href, decoration: cmsField('URL')),
+              TextField(controller: description, decoration: cmsField('Descripción')),
+              TextField(controller: icon, decoration: cmsField('Icono')),
+              TextField(controller: order, decoration: cmsField('Orden')),
               SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
             ],
           ),
@@ -618,7 +652,7 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
     );
     if (ok != true) return;
     await widget.api.saveEditorialLink({
-      'section': section.text.trim(),
+      'section': section,
       'label': label.text.trim(),
       'href': href.text.trim(),
       'description': description.text.trim(),
@@ -633,7 +667,7 @@ class _EditorialLinksCmsPageState extends State<EditorialLinksCmsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    return _CmsScaffold(title: 'Enlaces editoriales', onNew: () => _dialog(), child: _SimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
+    return CmsScaffold(title: 'Enlaces editoriales', onNew: () => _dialog(), child: CmsSimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
       await widget.api.editorialLinkAction(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
       await _load();
     }));
@@ -647,144 +681,3 @@ Widget councilPage(GestionApi api) => CouncilCmsPage(api: api);
 Widget statsPage(GestionApi api) => SiteStatsCmsPage(api: api);
 Widget linksPage(GestionApi api) => EditorialLinksCmsPage(api: api);
 Widget contactInboxPage(GestionApi api) => ContactInboxPage(api: api);
-
-// Avisos, galería, trámites, turismo y transparencia: delegamos al patrón de eventos
-// mediante páginas ligeras (misma UX que EventsCmsPage).
-Widget noticesPage(GestionApi api) => _GenericCmsPage(api: api, title: 'Avisos', loader: api.noticesList, saver: api.saveNotice, action: api.noticeAction);
-Widget galleryPage(GestionApi api) => _GenericCmsPage(api: api, title: 'Galería', loader: api.galleryList, saver: api.saveGalleryItem, action: api.galleryAction);
-Widget proceduresPage(GestionApi api) => _GenericCmsPage(api: api, title: 'Trámites', loader: api.proceduresList, saver: api.saveProcedure, action: api.procedureAction);
-Widget tourismPage(GestionApi api) => _GenericCmsPage(api: api, title: 'Turismo', loader: api.tourismList, saver: api.saveTourism, action: api.tourismAction);
-Widget transparencyPage(GestionApi api) => _GenericCmsPage(api: api, title: 'Transparencia', loader: api.transparencyList, saver: api.saveTransparency, action: api.transparencyAction);
-
-class _CmsScaffold extends StatelessWidget {
-  const _CmsScaffold({required this.title, required this.onNew, required this.child});
-  final String title;
-  final VoidCallback onNew;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(alignment: Alignment.centerLeft, child: FilledButton.icon(onPressed: onNew, icon: const Icon(Icons.add), label: Text('Nuevo – $title'))),
-            const SizedBox(height: 12),
-            Expanded(child: child),
-          ],
-        ),
-      );
-}
-
-class _SimpleList extends StatelessWidget {
-  const _SimpleList({required this.items, required this.onEdit, required this.onToggle});
-  final List<dynamic> items;
-  final void Function(Map) onEdit;
-  final Future<void> Function(Map) onToggle;
-  @override
-  Widget build(BuildContext context) => ListView.separated(
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const Divider(),
-        itemBuilder: (_, i) {
-          final m = items[i] as Map;
-          return ListTile(
-            title: Text(m['title'] as String? ?? m['name'] as String? ?? m['label'] as String? ?? ''),
-            subtitle: Text(m['is_published'] == true ? 'Publicado' : 'Borrador'),
-            trailing: Wrap(
-              spacing: 4,
-              children: [
-                IconButton(icon: const Icon(Icons.edit), onPressed: () => onEdit(m)),
-                IconButton(icon: const Icon(Icons.publish), onPressed: () => onToggle(m)),
-              ],
-            ),
-          );
-        },
-      );
-}
-
-typedef _Loader = Future<List<dynamic>> Function();
-typedef _Saver = Future<Map<String, dynamic>> Function(Map<String, dynamic> data, {String? id});
-typedef _Action = Future<void> Function(String id, String action);
-
-class _GenericCmsPage extends StatefulWidget {
-  const _GenericCmsPage({required this.api, required this.title, required this.loader, required this.saver, required this.action});
-  final GestionApi api;
-  final String title;
-  final _Loader loader;
-  final _Saver saver;
-  final _Action action;
-  @override
-  State<_GenericCmsPage> createState() => _GenericCmsPageState();
-}
-
-class _GenericCmsPageState extends State<_GenericCmsPage> {
-  List<dynamic> items = [];
-  var loading = true;
-  Future<void> _load() async {
-    setState(() => loading = true);
-    items = await widget.loader();
-    if (mounted) setState(() => loading = false);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _dialog({Map? existing}) async {
-    final name = TextEditingController(text: existing?['title'] as String? ?? existing?['name'] as String? ?? '');
-    final description = TextEditingController(text: existing?['description'] as String? ?? existing?['summary'] as String? ?? '');
-    final video = TextEditingController(text: existing?['video_url'] as String? ?? '');
-    var published = existing?['is_published'] == true;
-  String? mediaId = (existing?['media'] as Map?)?['id'] as String? ?? existing?['media_id'] as String?;
-  String? mediaUrl = (existing?['media'] as Map?)?['url'] as String?;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => StatefulBuilder(builder: (context, setDlg) => AlertDialog(
-            title: Text('${widget.title}: ${existing == null ? 'Nuevo' : 'Editar'}'),
-            content: SizedBox(
-              width: 480,
-              child: SingleChildScrollView(
-                child: Column(children: [
-                  TextField(controller: name, decoration: _dec('Título / nombre')),
-                  TextField(controller: description, decoration: _dec('Descripción'), maxLines: 4),
-                  TextField(controller: video, decoration: _dec('YouTube (opcional)')),
-                  MediaPickerField(api: widget.api, label: 'Imagen', mediaId: mediaId, previewUrl: mediaUrl, onChanged: (id, url) => setDlg(() { mediaId = id; mediaUrl = url; })),
-                  SwitchListTile(title: const Text('Publicado'), value: published, onChanged: (v) => setDlg(() => published = v)),
-                ]),
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-              FilledButton(onPressed: () => Navigator.pop(context, YoutubeUtil.validate(video.text) == null), child: const Text('Guardar')),
-            ],
-          )),
-    );
-    if (ok != true) return;
-    final payload = <String, dynamic>{
-      if (existing?.containsKey('name') == true || widget.title == 'Trámites' || widget.title == 'Turismo') 'name': name.text.trim(),
-      'title': name.text.trim(),
-      'description': description.text.trim(),
-      'summary': description.text.trim(),
-      'video_url': video.text.trim().isEmpty ? null : video.text.trim(),
-      'media_id': mediaId,
-      'is_published': published,
-    };
-    if (widget.title == 'Galería' && mediaId != null) payload['media_id'] = mediaId;
-    await widget.saver(payload, id: existing?['id'] as String?);
-    await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator());
-    return _CmsScaffold(
-      title: widget.title,
-      onNew: () => _dialog(),
-      child: _SimpleList(items: items, onEdit: (m) => _dialog(existing: m), onToggle: (m) async {
-        await widget.action(m['id'] as String, m['is_published'] == true ? 'unpublish' : 'publish');
-        await _load();
-      }),
-    );
-  }
-}
